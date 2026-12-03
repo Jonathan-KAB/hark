@@ -13,6 +13,8 @@
   import CodePicker from "./CodePicker.svelte";
   import StatusBar from "./StatusBar.svelte";
   import ContextMenu from "./ContextMenu.svelte";
+  import UpdateDialog from "./UpdateDialog.svelte";
+  import { updater } from "$lib/updater.svelte";
 
   let dark = $state(false);
 
@@ -23,15 +25,15 @@
     mq.addEventListener("change", update);
     os.listen((paths) => app.importFiles(paths), () => app.confirmDiscard());
     os.setTitle("Untitled Project — Hark");
-    smokeTest();
+    smokeTest().then((testing) => { if (!testing) updater.checkOnLaunch(); });
     const timer = setInterval(() => app.autosave(), 30_000);
     return () => { mq.removeEventListener("change", update); clearInterval(timer); };
   });
 
   /** Run as an automated check: import, code, save, reopen, quit with 0 on success. */
-  async function smokeTest() {
+  async function smokeTest(): Promise<boolean> {
     const file = await os.smokeTestFile();
-    if (!file) return;
+    if (!file) return false;
     try {
       await app.importFiles([file]);
       const seg = app.currentDoc?.segments[1];
@@ -47,6 +49,7 @@
       console.error(e);
       await os.quit(1);
     }
+    return true;
   }
 
   const theme = $derived(app.appearance === "system" ? (dark ? "dark" : "light") : app.appearance);
@@ -105,6 +108,7 @@
   <CodePicker />
 {/if}
 <ContextMenu />
+<UpdateDialog />
 
 <style>
   :global(:root) {

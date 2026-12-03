@@ -14,8 +14,10 @@ if git rev-parse "$TAG" >/dev/null 2>&1; then echo "$TAG already exists." >&2; e
 BUILD=$(( $(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Resources/Info.plist) + 1 ))
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" Resources/Info.plist
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" Resources/Info.plist
-if [ -n "$(git status --porcelain Resources/Info.plist)" ]; then
-  git commit -q -m "Version $VERSION" Resources/Info.plist
+# The Windows and Linux app reports the same version (CI sets it from the tag too).
+sed -i '' -E "s/^  \"version\": \"[^\"]*\"/  \"version\": \"$VERSION\"/" desktop/src-tauri/tauri.conf.json
+if [ -n "$(git status --porcelain Resources/Info.plist desktop/src-tauri/tauri.conf.json)" ]; then
+  git commit -q -m "Version $VERSION" Resources/Info.plist desktop/src-tauri/tauri.conf.json
 fi
 
 ./scripts/test.sh

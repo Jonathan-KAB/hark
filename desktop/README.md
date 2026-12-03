@@ -11,6 +11,7 @@ A preview of Hark for Windows and Linux. It opens and saves the same `.hark` pro
 - **Edit passages:** change the text (codes stay on their words), and split, merge, insert and delete passages. **Ctrl+Z** undoes any change.
 - **Export** quotations and the codebook as CSV.
 - **Light and dark:** follows your system, or choose one in the ☰ menu.
+- **Updates:** once a day Hark checks for a new version. If there is one, it shows what's new and downloads the right installer for how you installed it (setup.exe, .msi, .deb, .rpm or AppImage). Choose **☰ → Check for Updates…** to check now, or turn off **Check Automatically** in the same menu.
 
 ## Keyboard shortcuts
 
@@ -45,6 +46,8 @@ Download the installer for your system from the [latest release](https://github.
 | Any Linux | `Hark-Linux-x86_64.AppImage` (make it executable, then run it) |
 
 The installers aren't code-signed yet. On Windows, SmartScreen may warn you: choose **More info → Run anyway**.
+
+To update, install the new version over the old one; your projects aren't touched. Hark tells you when there's a new version (see *Updates* above).
 
 ## Build and test
 

@@ -106,3 +106,17 @@ export async function smokeTestFile(): Promise<string | null> {
 export async function quit(code: number) {
   if (inTauri) await (await tauri()).invoke("quit", { code });
 }
+
+/** The running version and how Hark was installed. In the browser stand-in, tests can set
+ *  __harkAppInfo. */
+export async function appInfo(): Promise<{ version: string; install: import("./updates").InstallKind }> {
+  if (!inTauri) return (globalThis as any).__harkAppInfo ?? { version: "0.0.0", install: "other" };
+  return (await tauri()).invoke("app_info");
+}
+
+/** Opens a web link in the default browser. */
+export async function openURL(url: string) {
+  if (!inTauri) { ((globalThis as any).__harkOpened ??= []).push(url); return; }
+  const { openUrl } = await import("@tauri-apps/plugin-opener");
+  await openUrl(url);
+}

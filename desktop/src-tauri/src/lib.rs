@@ -34,6 +34,45 @@ fn smoke_test_file() -> Option<String> {
     std::env::var("HARK_SMOKE_TEST").ok().filter(|s| !s.is_empty())
 }
 
+/// The running version, and how Hark was installed, so the update check can point at
+/// the right installer: "nsis" or "msi" on Windows, "appimage", "deb" or "rpm" on Linux.
+#[derive(serde::Serialize)]
+struct AppInfo {
+    version: String,
+    install: &'static str,
+}
+
+#[tauri::command]
+fn app_info(app: tauri::AppHandle) -> AppInfo {
+    AppInfo { version: app.package_info().version.to_string(), install: install_kind() }
+}
+
+fn install_kind() -> &'static str {
+    let arch_ok = cfg!(target_arch = "x86_64");
+    if !arch_ok {
+        return "other";
+    }
+    if cfg!(target_os = "windows") {
+        // The NSIS installer leaves an uninstaller next to the app; the MSI doesn't.
+        let exe = std::env::current_exe().ok();
+        let nsis = exe.as_deref().and_then(Path::parent).is_some_and(|d| d.join("uninstall.exe").exists());
+        return if nsis { "nsis" } else { "msi" };
+    }
+    if cfg!(target_os = "linux") {
+        if std::env::var_os("APPIMAGE").is_some() {
+            return "appimage";
+        }
+        if Path::new("/var/lib/dpkg/info/hark.list").exists() {
+            return "deb";
+        }
+        if Path::new("/usr/bin/rpm").exists() || Path::new("/var/lib/rpm").exists() {
+            return "rpm";
+        }
+        return "deb";
+    }
+    "other"
+}
+
 #[tauri::command]
 fn quit(app: tauri::AppHandle, code: i32) {
     app.exit(code);
@@ -48,7 +87,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_text, write_text, import_document, smoke_test_file, quit])
+        .invoke_handler(tauri::generate_handler![read_text, write_text, import_document, smoke_test_file, app_info, quit])
         .run(tauri::generate_context!())
         .expect("error while running Hark");
 }

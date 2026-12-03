@@ -2,6 +2,7 @@
   import { app, type Appearance } from "$lib/app.svelte";
   import { isMac, mod } from "$lib/platform";
   import Menu, { type MenuItem } from "./Menu.svelte";
+  import { updater } from "$lib/updater.svelte";
 
   const hasDocs = $derived(app.project.documents.length > 0);
   const canCode = $derived(!!(app.selection?.length || app.selectedSegID));
@@ -18,6 +19,10 @@
     { separator: true },
     { heading: "Appearance" },
     look("system", "Match System"), look("light", "Light"), look("dark", "Dark"),
+    { separator: true },
+    { heading: updater.version ? `Hark ${updater.version}` : "Hark" },
+    { label: "Check for Updates…", action: () => updater.check(true), disabled: updater.busy },
+    { label: "Check Automatically", checked: updater.auto, action: () => updater.setAuto(!updater.auto) },
   ]);
 
   const exportItems = $derived<MenuItem[]>([

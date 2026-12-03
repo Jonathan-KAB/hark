@@ -138,6 +138,27 @@ await shot("6-dark");
 await page.locator("nav").getByText("Overview").click();
 await shot("7-dark-overview");
 
+// Update check, against a stand-in for GitHub
+await page.route("https://api.github.com/**", (route) => route.fulfill({
+  contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+  body: JSON.stringify({ tag_name: "v9.0.0", html_url: "https://example.invalid/release", body: "## New\n- **Better** things",
+    assets: [{ name: "Hark-Linux-amd64.deb", browser_download_url: "https://example.invalid/Hark-Linux-amd64.deb" }] }),
+}));
+await page.evaluate(() => { globalThis.__harkAppInfo = { version: "0.3.3", install: "deb" }; });
+await page.locator("header button[title=Project]").click();
+await page.getByText("Check for Updates…").click();
+await page.locator(".dialog").waitFor();
+const dialogText = await page.locator(".dialog").textContent();
+check(dialogText.includes("Hark 9.0.0 is available") && dialogText.includes("You have 0.3.3") && dialogText.includes("• Better things"), "check for updates offers the new version with its notes");
+await shot("8-update");
+await page.getByRole("button", { name: "Download" }).click();
+check((await page.evaluate(() => globalThis.__harkOpened)).at(-1) === "https://example.invalid/Hark-Linux-amd64.deb", "download opens this system's installer");
+await page.evaluate(() => { globalThis.__harkAppInfo = { version: "9.0.0", install: "deb" }; });
+await page.locator("header button[title=Project]").click();
+await page.getByText("Check for Updates…").click();
+check((await page.locator(".dialog").textContent()).includes("up to date"), "says when Hark is up to date");
+await page.getByRole("button", { name: "OK" }).click();
+
 check(errors.length === 0, `no errors in the console${errors.length ? ": " + errors.join(" | ") : ""}`);
 await browser.close();
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED");
