@@ -1,3 +1,13 @@
+<p align="center">
+  <img src="docs/header.svg" alt="Hark: transcribe and code interviews on your Mac" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Jonathan-KAB/hark/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Jonathan-KAB/hark?label=download"></a>
+  <img alt="macOS 26 or later" src="https://img.shields.io/badge/macOS-26%2B-blue">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/Jonathan-KAB/hark"></a>
+</p>
+
 # Hark
 
 **Transcribe and code interviews on your Mac. Free, open source and private.**
@@ -32,7 +42,13 @@ It works for a thesis with 20 interviews, and it works for tidying up the transc
 - To build: Xcode or the Command Line Tools (`xcode-select --install`), with Swift 6.2+
 - Optional: Apple Intelligence, for AI summaries and code suggestions
 
-## Build and run
+## Download
+
+Get the latest `Hark.zip` from [Releases](https://github.com/Jonathan-KAB/hark/releases/latest), unzip it and drag **Hark** into your **Applications** folder. It runs on Apple silicon and Intel Macs.
+
+Hark isn't notarized by Apple yet, so the first time you open it macOS will refuse. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the message about Hark. You only need to do this once.
+
+## Build from source
 
 ```bash
 git clone https://github.com/Jonathan-KAB/hark.git
@@ -41,7 +57,9 @@ cd hark
 open dist/Hark.app
 ```
 
-To install, copy `dist/Hark.app` into `/Applications`. The app is ad-hoc signed, so the first time you open it, right-click it and choose **Open**.
+To install your build, copy it into Applications with `cp -R dist/Hark.app /Applications/`. Use `ARCHS=arm64 ./scripts/build-app.sh` for a quicker build that only runs on Apple silicon.
+
+To publish a release, run `./scripts/release.sh 0.3.0`. It sets the version, builds, zips the app and the command-line tool, and creates the GitHub release (it needs the `gh` command, signed in).
 
 Run the tests with `./scripts/test.sh`. `./scripts/snapshot.sh` renders the main screens to PNGs in `snapshots/`, which helps when checking layout changes. It generates sample Word, PDF and audio files, then runs real workflows headlessly: importing, highlight-to-code, editing with quotations attached, split and merge, auto-coding, save and reload, migration from old projects, and transcription.
 
@@ -81,7 +99,8 @@ Sources/
   hark-cli/   command-line tool
 Tests/harness/  headless workflow tests (run with scripts/test.sh)
 Tests/snapshot/ renders screens to PNGs (run with scripts/snapshot.sh)
-scripts/      build-app.sh, test.sh, snapshot.sh, make-icon.swift
+scripts/      build-app.sh, release.sh, test.sh, snapshot.sh, make-icon.swift
+docs/         header image
 ```
 
 ## Roadmap ideas

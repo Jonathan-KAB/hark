@@ -1,23 +1,33 @@
 #!/bin/bash
 # Builds Hark.app (and the hark-cli binary) into ./dist
+# ARCHS="arm64 x86_64" (the default) makes universal binaries; ARCHS=arm64 is quicker.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${CONFIG:-release}"
+ARCHS="${ARCHS:-arm64 x86_64}"
 DIST="dist"
 APP="$DIST/Hark.app"
+BINS="$(mktemp -d)"
+trap 'rm -rf "$BINS"' EXIT
 
-echo "→ Building (${CONFIG})…"
-swift build -c "$CONFIG" --product Hark
-swift build -c "$CONFIG" --product hark-cli
-BIN="$(swift build -c "$CONFIG" --show-bin-path)"
+for ARCH in $ARCHS; do
+  echo "→ Building ${ARCH} (${CONFIG})…"
+  TRIPLE="${ARCH}-apple-macosx26.0"
+  swift build -c "$CONFIG" --triple "$TRIPLE" --product Hark
+  swift build -c "$CONFIG" --triple "$TRIPLE" --product hark-cli
+  # Every architecture builds into the same folder, so copy each one out before the next.
+  BIN="$(swift build -c "$CONFIG" --triple "$TRIPLE" --show-bin-path)"
+  mkdir -p "$BINS/$ARCH"
+  cp "$BIN/Hark" "$BIN/hark-cli" "$BINS/$ARCH/"
+done
 
 echo "→ Assembling ${APP}…"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/Hark" "$APP/Contents/MacOS/Hark"
+lipo -create $(for a in $ARCHS; do echo "$BINS/$a/Hark"; done) -output "$APP/Contents/MacOS/Hark"
+lipo -create $(for a in $ARCHS; do echo "$BINS/$a/hark-cli"; done) -output "$DIST/hark-cli"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp "$BIN/hark-cli" "$DIST/hark-cli"
 
 if [ ! -f Resources/AppIcon.icns ]; then
   echo "→ Generating icon…"
