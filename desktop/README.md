@@ -41,7 +41,7 @@ In the code picker, ↑ and ↓ choose a code and Enter applies it. Splitting, m
 
 ## Install
 
-Download the installer for your system from the [latest release](https://github.com/Jonathan-KAB/hark/releases/latest):
+Download the installer for your system from [the website](https://jonathan-kab.github.io/hark/#download) or the [latest release](https://github.com/Jonathan-KAB/hark/releases/latest):
 
 | System | File |
 |---|---|

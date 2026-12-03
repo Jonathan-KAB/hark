@@ -8,6 +8,13 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/Jonathan-KAB/hark"></a>
 </p>
 
+<p align="center">
+  <b><a href="https://jonathan-kab.github.io/hark/">Website</a></b>
+  &nbsp;·&nbsp; <a href="https://github.com/Jonathan-KAB/hark/releases/latest">Download</a>
+  &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
+  &nbsp;·&nbsp; <a href="#windows-and-linux-preview">Windows and Linux</a>
+</p>
+
 # Hark
 
 **Transcribe and code interviews on your Mac. Free, open source and private.**
@@ -44,7 +51,7 @@ It works for a thesis with 20 interviews, and it works for tidying up the transc
 
 ## Download
 
-Get the latest `Hark.zip` from [Releases](https://github.com/Jonathan-KAB/hark/releases/latest), unzip it and drag **Hark** into your **Applications** folder. It runs on Apple silicon and Intel Macs.
+Get the latest `Hark.zip` from [the website](https://jonathan-kab.github.io/hark/#download) or [Releases](https://github.com/Jonathan-KAB/hark/releases/latest), unzip it and drag **Hark** into your **Applications** folder. It runs on Apple silicon and Intel Macs.
 
 Hark isn't notarized by Apple yet, so the first time you open it macOS will refuse. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the message about Hark. You only need to do this once.
 
@@ -52,7 +59,7 @@ After that, Hark keeps itself up to date. It checks for a new version once a day
 
 ## Windows and Linux (preview)
 
-[`desktop/`](desktop) is Hark for Windows and Linux. It opens and saves the same `.hark` projects, so you can code on any system. It transcribes recordings on the computer with Whisper (nothing is uploaded), plays them back with the spoken word highlighted, and imports Word, OpenDocument, PDF and text files. It has coding, code groups, code and group pages, the overview, editing and CSV export. Installers are attached to each release. Once a day it checks for a new version and offers the right installer for your system (**☰ → Check for Updates…**). See [desktop/README.md](desktop/README.md).
+[`desktop/`](desktop) is Hark for Windows and Linux. It opens and saves the same `.hark` projects, so you can code on any system. It transcribes recordings on the computer with Whisper (nothing is uploaded), plays them back with the spoken word highlighted, and imports Word, OpenDocument, PDF and text files. It has coding, code groups, code and group pages, the overview, editing and CSV export. Download the installer for your system from [the website](https://jonathan-kab.github.io/hark/#download) or the latest release. Once a day it checks for a new version and offers the right installer for your system (**☰ → Check for Updates…**). See [desktop/README.md](desktop/README.md).
 
 ## Build from source
 
