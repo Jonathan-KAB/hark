@@ -48,6 +48,8 @@ Get the latest `Hark.zip` from [Releases](https://github.com/Jonathan-KAB/hark/r
 
 Hark isn't notarized by Apple yet, so the first time you open it macOS will refuse. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the message about Hark. You only need to do this once.
 
+After that, Hark keeps itself up to date. It checks for a new version once a day, shows you what's new, and with one click downloads it, checks it against the release's checksums and relaunches. You can also choose **Hark → Check for Updates…**, or turn off the automatic check in the same menu.
+
 ## Build from source
 
 ```bash

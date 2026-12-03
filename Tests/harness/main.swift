@@ -188,6 +188,14 @@ import Foundation
   plain.end = 0
   check(plain.timedWords.isEmpty, "untimed text has no word times")
 
+  print("Updates")
+  check(Updater.isNewer("0.3.1", than: "0.3.0") && Updater.isNewer("0.10.0", than: "0.9.9")
+        && Updater.isNewer("1.0", than: "0.9.9"), "newer versions are recognised")
+  check(!Updater.isNewer("0.3.0", than: "0.3.0") && !Updater.isNewer("0.3", than: "0.3.0")
+        && !Updater.isNewer("0.2.9", than: "0.3.0"), "same or older versions aren't offered")
+  check(Updater.plainNotes("## What's new\n\n- **Bold** `code`\n\n\n\nEnd") == "What's new\n\n• Bold code\n\nEnd",
+        "release notes lose their Markdown for the alert")
+
   print(failures == 0 ? "\nALL PASSED" : "\n\(failures) FAILED")
   exit(failures == 0 ? 0 : 1)
 }}

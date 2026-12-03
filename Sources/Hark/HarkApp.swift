@@ -6,6 +6,7 @@ import SwiftUI
 struct HarkApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let model = ProjectModel.shared
+    private let updater = Updater.shared
 
     var body: some Scene {
         Window("Hark", id: "main") {
@@ -18,6 +19,12 @@ struct HarkApp: App {
         // transcript would otherwise ask for a window taller than the screen.
         .windowResizability(.contentMinSize)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { Task { await updater.check(userInitiated: true) } }
+                    .disabled(updater.isBusy)
+                Toggle("Check for Updates Automatically", isOn: Binding(
+                    get: { updater.checksAutomatically }, set: { updater.checksAutomatically = $0 }))
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Project") { model.newProject() }
                     .keyboardShortcut("n")
@@ -101,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Launched as a bare executable (swift run) there's no bundle to make us a regular app.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+        Updater.shared.checkOnLaunch()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
