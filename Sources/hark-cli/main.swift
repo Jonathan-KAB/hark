@@ -6,7 +6,7 @@ import HarkCore
 
 func usage() -> Never {
     FileHandle.standardError.write(Data("""
-    usage: hark-cli <audio-or-video-file> [--lang <locale>] [--format txt|timestamped|srt|vtt|json|csv] [--out <path>]
+    usage: hark-cli <audio, video, text, Word or PDF file> [--lang <locale>] [--format txt|timestamped|srt|vtt|json|csv] [--out <path>]
            hark-cli --list-languages
 
     """.utf8))
@@ -42,6 +42,10 @@ let url = URL(fileURLWithPath: (input as NSString).expandingTildeInPath)
 let locale = if let lang { Locale(identifier: lang) } else { await Engine.defaultLocale() }
 
 var segments: [Segment] = []
+if Importer.isTextDocument(url) {
+    do { segments = try Importer.importDocument(url) }
+    catch { FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8)); exit(1) }
+} else {
 do {
     try await Engine.transcribe(url: url, locale: locale) { seg, progress in
         segments.append(seg)
@@ -51,6 +55,7 @@ do {
 } catch {
     FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8))
     exit(1)
+}
 }
 
 let output = Exporter.render(segments, as: format)

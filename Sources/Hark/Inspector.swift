@@ -1,0 +1,238 @@
+import AppKit
+import HarkCore
+import SwiftUI
+
+/// Right-hand panel for the selected passage: its quotations (codes and comments),
+/// speaker, timing and note.
+struct Inspector: View {
+    @Environment(ProjectModel.self) private var model
+
+    var body: some View {
+        if let doc = model.currentDocument, let seg = model.selectedSegment {
+            Form {
+                QuotationsSection(segment: seg)
+                SpeakerSection(document: doc, segment: seg)
+                if doc.kind == .transcript {
+                    TimingSection(segment: seg)
+                }
+                Section("Note") {
+                    TextField("Add a note about this passage", text: Binding(
+                        get: { seg.memo }, set: { model.setNote($0, for: seg.id) }
+                    ), axis: .vertical)
+                    .lineLimit(2...6)
+                    .labelsHidden()
+                }
+                Section {
+                    Button("Split Passage") { model.split(seg.id) }
+                        .disabled(!(model.canSplitAtCursor(seg.id) || model.canSplitAtPlayhead(seg.id)))
+                        .help("Splits at the text cursor, or else at the playhead")
+                    Button("Merge with Next") { model.mergeWithNext(seg.id) }
+                        .disabled(!model.canMergeWithNext(seg.id))
+                    Button("Insert Passage After") { model.insertSegment(after: seg.id) }
+                        .disabled(model.isLocked(doc.id))
+                    Button("Delete Passage", role: .destructive) { model.deleteSegment(seg.id) }
+                        .disabled(model.isLocked(doc.id))
+                }
+            }
+            .formStyle(.grouped)
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("How to code").font(.headline)
+                Step(n: 1, text: "Click a passage to select it. You can edit its text right there.")
+                Step(n: 2, text: "Highlight the words that matter.")
+                Step(n: 3, text: "Press ⌘K, type a code name and press Return. New codes are created as you type.")
+                Step(n: 4, text: "Click a code in the sidebar to see every quotation for it, across all documents.")
+                Divider()
+                Text("Tip: search for a word, then use “Code All Matches” to code every sentence that mentions it.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(18)
+        }
+    }
+}
+
+private struct Step: View {
+    let n: Int
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("\(n)")
+                .font(.caption.weight(.bold))
+                .frame(width: 20, height: 20)
+                .background(Color.accentColor.opacity(0.15), in: Circle())
+            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct QuotationsSection: View {
+    @Environment(ProjectModel.self) private var model
+    let segment: Segment
+
+    var body: some View {
+        let quotes = model.quotations(inSegment: segment.id)
+        Section {
+            if quotes.isEmpty {
+                Text("Nothing coded in this passage yet. Highlight words and press ⌘K.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(quotes) { q in
+                QuotationCard(quote: q, isSelected: q.id == model.selectedQuotationID)
+            }
+            Button {
+                model.textSelection = nil
+                model.selectedQuotationID = nil
+                model.openCodePicker()
+            } label: {
+                Label("Code Whole Passage…", systemImage: "tag")
+            }
+        } header: {
+            Text("Quotations")
+        }
+    }
+}
+
+/// A quotation with its codes (click × to remove) and a comment field.
+struct QuotationCard: View {
+    @Environment(ProjectModel.self) private var model
+    let quote: Quotation
+    var isSelected = false
+    var showSource = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("“\(quote.text)”")
+                .font(.callout)
+                .lineLimit(isSelected ? nil : 3)
+                .textSelection(.enabled)
+            if showSource {
+                Text(model.citation(quote)).font(.caption).foregroundStyle(.secondary)
+            }
+            FlowLayout(spacing: 4) {
+                ForEach(quote.codeIDs.compactMap(model.code)) { code in
+                    HStack(spacing: 2) {
+                        CodeChip(code: code, compact: true)
+                        Button { model.removeCode(code.id, from: quote.id) } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .help("Remove “\(code.name)” from this quotation")
+                    }
+                }
+                Button {
+                    model.selectedQuotationID = quote.id
+                    model.codeTarget = .quotation(quote.id)
+                    model.codeQuery = ""
+                } label: {
+                    Image(systemName: "plus.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("Add another code")
+            }
+            TextField("Comment", text: Binding(get: { quote.comment },
+                                               set: { model.setComment($0, for: quote.id) }),
+                      axis: .vertical)
+                .font(.caption)
+                .textFieldStyle(.plain)
+                .lineLimit(1...4)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { model.selectedQuotationID = quote.id }
+        .contextMenu {
+            Button("Delete Quotation", role: .destructive) { model.deleteQuotation(quote.id) }
+        }
+        .listRowBackground(isSelected ? Color.accentColor.opacity(0.10) : nil)
+    }
+}
+
+private struct SpeakerSection: View {
+    @Environment(ProjectModel.self) private var model
+    let document: Document
+    let segment: Segment
+
+    var body: some View {
+        Section("Speaker") {
+            HStack {
+                TextField("Speaker", text: Binding(get: { segment.speaker },
+                                                   set: { model.setSpeaker($0, for: segment.id) }),
+                          prompt: Text("Unnamed"))
+                    .labelsHidden()
+                let speakers = model.speakers(in: document.id)
+                if !speakers.isEmpty {
+                    Menu {
+                        Section("Set speaker") {
+                            ForEach(speakers, id: \.self) { name in
+                                Button(name) { model.setSpeaker(name, for: segment.id) }
+                            }
+                        }
+                        if !segment.speaker.isEmpty {
+                            Section {
+                                Button("Rename “\(segment.speaker)” Everywhere…") {
+                                    renameEverywhere(segment.speaker)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "person.2")
+                    }
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                }
+            }
+        }
+    }
+
+    private func renameEverywhere(_ old: String) {
+        let alert = NSAlert()
+        alert.messageText = "Rename “\(old)” in this document"
+        let field = NSTextField(string: old)
+        field.frame = NSRect(x: 0, y: 0, width: 240, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        if alert.runModal() == .alertFirstButtonReturn {
+            model.renameSpeaker(old, to: field.stringValue.trimmingCharacters(in: .whitespaces), in: document.id)
+        }
+    }
+}
+
+private struct TimingSection: View {
+    @Environment(ProjectModel.self) private var model
+    let segment: Segment
+
+    var body: some View {
+        Section("Timing") {
+            TimingRow(label: "Start", time: segment.start) { model.setStart($0, for: segment.id) }
+            TimingRow(label: "End", time: segment.end) { model.setEnd($0, for: segment.id) }
+        }
+    }
+}
+
+/// A time to the tenth of a second, with nudge buttons and "set to playhead".
+struct TimingRow: View {
+    @Environment(ProjectModel.self) private var model
+    let label: String
+    let time: Double
+    let set: (Double) -> Void
+
+    var body: some View {
+        LabeledContent(label) {
+            HStack(spacing: 6) {
+                Text(Exporter.preciseClock(time)).monospacedDigit().frame(minWidth: 52, alignment: .trailing)
+                Stepper("", value: Binding(get: { time }, set: { set($0) }), step: 0.1).labelsHidden()
+                Button { set(model.currentTime) } label: { Image(systemName: "scope") }
+                    .buttonStyle(.borderless)
+                    .disabled(!model.hasMedia)
+                    .help("Set \(label.lowercased()) to the playhead (\(Exporter.preciseClock(model.currentTime)))")
+            }
+        }
+    }
+}

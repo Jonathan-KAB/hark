@@ -13,7 +13,7 @@ public enum Exporter {
             case .srt: "SubRip Subtitles (.srt)"
             case .vtt: "WebVTT Subtitles (.vtt)"
             case .json: "JSON (.json)"
-            case .csv: "Coded Segments (.csv)"
+            case .csv: "Spreadsheet (.csv)"
             }
         }
 
@@ -24,10 +24,15 @@ public enum Exporter {
             }
         }
 
+        /// Formats that only make sense for timed transcripts.
+        public var needsTiming: Bool { self == .timestamped || self == .srt || self == .vtt }
+
         public var type: UTType { UTType(filenameExtension: ext) ?? .plainText }
     }
 
-    public static func render(_ segments: [Segment], codes: [Code] = [], as format: Format) -> String {
+    /// `codes` returns the names of codes applied anywhere in a passage.
+    public static func render(_ segments: [Segment], as format: Format,
+                              codes: (Segment) -> [String] = { _ in [] }) -> String {
         switch format {
         case .txt:
             plainText(segments)
@@ -45,12 +50,16 @@ public enum Exporter {
         case .json:
             json(segments, codes: codes)
         case .csv:
-            csv(segments, codes: codes)
+            csv(header: ["start", "end", "page", "speaker", "codes", "text", "note"],
+                rows: segments.map { s in
+                    [clock(s.start), clock(s.end), s.page.map(String.init) ?? "", s.speaker,
+                     codes(s).joined(separator: "; "), s.text, s.memo]
+                })
         }
     }
 
     public static func plainText(_ segments: [Segment]) -> String {
-        // Start a new paragraph whenever the speaker changes.
+        // New paragraph whenever the speaker changes.
         var out = ""
         var lastSpeaker: String?
         for s in segments {
@@ -58,7 +67,7 @@ public enum Exporter {
                 if !out.isEmpty { out += "\n\n" }
                 out += "\(s.speaker): "
             } else if !out.isEmpty {
-                out += " "
+                out += s.speaker.isEmpty && s.start == 0 && s.end == 0 ? "\n\n" : " "
             }
             out += s.text
             lastSpeaker = s.speaker
@@ -86,48 +95,38 @@ public enum Exporter {
                       ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60, sep, ms % 1000)
     }
 
-    private static func withSpeaker(_ s: Segment) -> String {
-        s.speaker.isEmpty ? s.text : "\(s.speaker): \(s.text)"
-    }
-
-    private static func codeNames(_ s: Segment, _ codes: [Code]) -> [String] {
-        s.codeIDs.compactMap { id in codes.first { $0.id == id }?.name }
-    }
-
-    private static func json(_ segments: [Segment], codes: [Code]) -> String {
-        struct Out: Encodable {
-            let start: Double, end: Double
-            let speaker: String?
-            let text: String
-            let codes: [String]?
-            let memo: String?
-        }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
-        let rows = segments.map { s in
-            let names = codeNames(s, codes)
-            return Out(start: s.start, end: s.end,
-                       speaker: s.speaker.isEmpty ? nil : s.speaker,
-                       text: s.text,
-                       codes: names.isEmpty ? nil : names,
-                       memo: s.memo.isEmpty ? nil : s.memo)
-        }
-        let data = (try? encoder.encode(rows)) ?? Data()
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    private static func csv(_ segments: [Segment], codes: [Code]) -> String {
+    public static func csv(header: [String], rows: [[String]]) -> String {
         func field(_ v: String) -> String {
             v.contains(where: { $0 == "," || $0 == "\"" || $0.isNewline })
                 ? "\"" + v.replacingOccurrences(of: "\"", with: "\"\"") + "\""
                 : v
         }
-        var lines = ["start,end,speaker,codes,text,memo"]
-        for s in segments {
-            lines.append([clock(s.start), clock(s.end), s.speaker,
-                          codeNames(s, codes).joined(separator: "; "), s.text, s.memo]
-                .map(field).joined(separator: ","))
+        return ([header] + rows).map { $0.map(field).joined(separator: ",") }.joined(separator: "\n") + "\n"
+    }
+
+    private static func withSpeaker(_ s: Segment) -> String {
+        s.speaker.isEmpty ? s.text : "\(s.speaker): \(s.text)"
+    }
+
+    private static func json(_ segments: [Segment], codes: (Segment) -> [String]) -> String {
+        struct Out: Encodable {
+            let start: Double?, end: Double?
+            let page: Int?
+            let speaker: String?
+            let text: String
+            let codes: [String]?
+            let note: String?
         }
-        return lines.joined(separator: "\n") + "\n"
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+        let rows = segments.map { s in
+            let names = codes(s)
+            let timed = s.start != 0 || s.end != 0
+            return Out(start: timed ? s.start : nil, end: timed ? s.end : nil, page: s.page,
+                       speaker: s.speaker.isEmpty ? nil : s.speaker, text: s.text,
+                       codes: names.isEmpty ? nil : names, note: s.memo.isEmpty ? nil : s.memo)
+        }
+        let data = (try? encoder.encode(rows)) ?? Data()
+        return String(decoding: data, as: UTF8.self)
     }
 }
