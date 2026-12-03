@@ -3,6 +3,7 @@
   import { isMac, mod } from "$lib/platform";
   import Menu, { type MenuItem } from "./Menu.svelte";
   import { updater } from "$lib/updater.svelte";
+  import { transcriber } from "$lib/transcriber.svelte";
 
   const hasDocs = $derived(app.project.documents.length > 0);
   const canCode = $derived(!!(app.selection?.length || app.selectedSegID));
@@ -16,6 +17,8 @@
     { separator: true },
     { label: "Save", shortcut: `${mod}S`, action: () => app.save(), disabled: !hasDocs },
     { label: "Save As…", shortcut: isMac ? "⇧⌘S" : "Ctrl+Shift+S", action: () => app.save(true), disabled: !hasDocs },
+    { separator: true },
+    { label: "Speech Model…", action: () => transcriber.openSettings() },
     { separator: true },
     { heading: "Appearance" },
     look("system", "Match System"), look("light", "Light"), look("dark", "Dark"),
@@ -40,7 +43,7 @@
     <span class="tertiary">{app.dirty ? (app.path ? "Edited" : "Not saved") : app.path ? "Saved" : ""}</span>
   </div>
   <div class="spacer"></div>
-  <button onclick={() => app.importFiles()} title="Import Word, PDF or text files ({mod}I)">＋ Import</button>
+  <button onclick={() => app.importFiles()} title="Import recordings, Word, PDF or text files ({mod}I)">＋ Import</button>
   <button onclick={() => app.openPicker()} disabled={!canCode} title="Code the selected words ({mod}K)">Code</button>
   <Menu items={exportItems} align="right" title="Export">
     {#snippet label()}Export ▾{/snippet}

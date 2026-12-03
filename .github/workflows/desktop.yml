@@ -20,7 +20,14 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LINUX_DEPS: libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb
+  LINUX_DEPS: >-
+    libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb
+    cmake clang gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+  # whisper.cpp: build for any x86-64 CPU with AVX2 (2013 on), not just the build machine's.
+  GGML_NATIVE: "OFF"
+  # The speech model the smoke test transcribes with, and its published SHA-256.
+  MODEL_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+  MODEL_SHA256: 60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe
 
 jobs:
   test:
@@ -73,13 +80,25 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           node -e "const f='src-tauri/tauri.conf.json',c=require('./'+f);c.version='$v';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
       - run: npx tauri build
-      - name: Smoke test (import, code, save, reopen)
+      - uses: actions/cache@v4
+        with:
+          path: ~/hark-models
+          key: whisper-ggml-base-${{ env.MODEL_SHA256 }}
+      - name: Speech model for the smoke test
+        run: |
+          mkdir -p ~/hark-models && cd ~/hark-models
+          [ -f ggml-base.bin ] || curl -sSfL -o ggml-base.bin "$MODEL_URL"
+          echo "$MODEL_SHA256  ggml-base.bin" | sha256sum -c -
+      - name: Smoke test (import, code, save, reopen, transcribe)
         run: |
           cp tests/fixtures/interview.docx "$RUNNER_TEMP/smoke.docx"
+          cp tests/fixtures/speech.m4a "$RUNNER_TEMP/speech.m4a"
           if [ "$RUNNER_OS" = "Windows" ]; then
-            HARK_SMOKE_TEST="$(cygpath -w "$RUNNER_TEMP/smoke.docx")" timeout 120 src-tauri/target/release/hark.exe
+            export HARK_MODELS_DIR="$(cygpath -w ~/hark-models)" HARK_SMOKE_AUDIO="$(cygpath -w "$RUNNER_TEMP/speech.m4a")"
+            HARK_SMOKE_TEST="$(cygpath -w "$RUNNER_TEMP/smoke.docx")" timeout 300 src-tauri/target/release/hark.exe
           else
-            HARK_SMOKE_TEST="$RUNNER_TEMP/smoke.docx" timeout 120 xvfb-run -a src-tauri/target/release/hark
+            export HARK_MODELS_DIR=~/hark-models HARK_SMOKE_AUDIO="$RUNNER_TEMP/speech.m4a"
+            HARK_SMOKE_TEST="$RUNNER_TEMP/smoke.docx" timeout 300 xvfb-run -a src-tauri/target/release/hark
           fi
           test -f "$RUNNER_TEMP/smoke.docx.hark"
           echo "Saved project: $(wc -c < "$RUNNER_TEMP/smoke.docx.hark") bytes"

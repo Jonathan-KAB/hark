@@ -15,6 +15,8 @@ async function tauri() {
 }
 
 export const IMPORTABLE = ["docx", "odt", "pdf", "txt", "text", "md", "markdown"];
+/** Recordings Hark can transcribe (decoded in Rust by Symphonia). */
+export const RECORDINGS = ["mp3", "m4a", "mp4", "m4v", "mov", "wav", "aac", "flac", "ogg", "oga", "mkv"];
 
 /** In-browser stand-in: a small virtual disk that tests can fill. */
 const memoryDisk = new Map<string, string>();
@@ -55,7 +57,7 @@ export async function chooseFiles(): Promise<string[]> {
   if (!inTauri) return (dialogAnswers.shift() as string[]) ?? [];
   const r = await (await tauri()).dialog.open({
     multiple: true, title: "Import",
-    filters: [{ name: "Documents", extensions: IMPORTABLE }],
+    filters: [{ name: "Documents and recordings", extensions: [...IMPORTABLE, ...RECORDINGS] }],
   });
   return r == null ? [] : Array.isArray(r) ? r : [r];
 }
@@ -103,6 +105,16 @@ export async function smokeTestFile(): Promise<string | null> {
   return (await tauri()).invoke<string | null>("smoke_test_file");
 }
 
+export async function smokeTestAudio(): Promise<[string, string] | null> {
+  if (!inTauri) return null;
+  return (await tauri()).invoke<[string, string] | null>("smoke_test_audio");
+}
+
+export async function smokeLog(message: string) {
+  if (inTauri) await (await tauri()).invoke("smoke_log", { message });
+  else console.log(message);
+}
+
 export async function quit(code: number) {
   if (inTauri) await (await tauri()).invoke("quit", { code });
 }
@@ -120,3 +132,87 @@ export async function openURL(url: string) {
   const { openUrl } = await import("@tauri-apps/plugin-opener");
   await openUrl(url);
 }
+
+// ── Transcription and playback ────────────────────────────────────────────
+
+export interface SpeechModel { id: string; label: string; detail: string; size: number; downloaded: boolean }
+
+export type TranscribeEvent =
+  | { kind: "stage"; stage: "reading" | "transcribing" }
+  | { kind: "progress"; fraction: number }
+  | { kind: "preview"; start: number; text: string }
+  | { kind: "passage"; passage: { start: number; end: number; text: string; words: { w: string; s: number; e: number }[] } };
+
+/** In-browser stand-in for tests: models, and a transcript per recording path. */
+const fake = (globalThis as any).__harkSpeech ??= {
+  models: [
+    { id: "base", label: "Quick", detail: "Fastest.", size: 147951465, downloaded: false },
+    { id: "small", label: "Balanced", detail: "Recommended.", size: 487601967, downloaded: false },
+  ] as SpeechModel[],
+  transcripts: {} as Record<string, TranscribeEvent[]>,
+  cancelled: false,
+};
+
+async function channel<T>(onMessage: (m: T) => void) {
+  const { Channel } = await import("@tauri-apps/api/core");
+  const ch = new Channel<T>();
+  ch.onmessage = onMessage;
+  return ch;
+}
+
+export async function speechModels(): Promise<SpeechModel[]> {
+  if (!inTauri) return fake.models.map((m: SpeechModel) => ({ ...m }));
+  return (await tauri()).invoke<SpeechModel[]>("speech_models");
+}
+
+export async function downloadModel(id: string, onProgress: (fraction: number) => void): Promise<void> {
+  if (!inTauri) {
+    fake.cancelled = false;
+    for (const f of [0.25, 0.5, 0.75, 1]) {
+      await new Promise((r) => setTimeout(r, 30));
+      if (fake.cancelled) throw new Error("Cancelled.");
+      onProgress(f);
+    }
+    fake.models.find((m: SpeechModel) => m.id === id).downloaded = true;
+    return;
+  }
+  await (await tauri()).invoke("download_model", { id, onProgress: await channel(onProgress) });
+}
+
+/** Transcribes a recording; resolves with the language heard. */
+export async function transcribeMedia(path: string, model: string, language: string, onEvent: (e: TranscribeEvent) => void): Promise<string> {
+  if (!inTauri) {
+    fake.cancelled = false;
+    const events: TranscribeEvent[] | undefined = fake.transcripts[path];
+    if (!events) throw new Error(`Hark can't read the audio in ${baseName(path)}.`);
+    onEvent({ kind: "stage", stage: "transcribing" });
+    for (const e of events) {
+      await new Promise((r) => setTimeout(r, 40));
+      if (fake.cancelled) break;
+      onEvent(e);
+    }
+    return "en";
+  }
+  return (await tauri()).invoke<string>("transcribe_media", { path, model, language, onEvent: await channel(onEvent) });
+}
+
+export async function cancelWork() {
+  if (!inTauri) { fake.cancelled = true; return; }
+  await (await tauri()).invoke("cancel_work");
+}
+
+/** A URL the page can play, for the first candidate path that exists; null if none does. */
+export async function mediaURL(candidates: string[]): Promise<string | null> {
+  if (!inTauri) {
+    const found = candidates.find((c) => (globalThis as any).__harkMedia?.[c]);
+    return found ? (globalThis as any).__harkMedia[found] : null;
+  }
+  const t = await tauri();
+  const path = await t.invoke<string | null>("allow_media", { candidates });
+  if (!path) return null;
+  const { convertFileSrc } = await import("@tauri-apps/api/core");
+  return convertFileSrc(path);
+}
+
+export const dirName = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
+export const sep = (path: string) => (path.includes("\\") && !path.includes("/") ? "\\" : "/");

@@ -14,6 +14,9 @@
   import StatusBar from "./StatusBar.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import UpdateDialog from "./UpdateDialog.svelte";
+  import SpeechDialog from "./SpeechDialog.svelte";
+  import { player } from "$lib/player.svelte";
+  import { transcriber } from "$lib/transcriber.svelte";
   import { updater } from "$lib/updater.svelte";
 
   let dark = $state(false);
@@ -23,7 +26,12 @@
     const update = () => (dark = mq.matches);
     update();
     mq.addEventListener("change", update);
-    os.listen((paths) => app.importFiles(paths), () => app.confirmDiscard());
+    os.listen((paths) => app.importFiles(paths), async () => {
+      if (transcriber.current || transcriber.queue.length) {
+        if (!(await os.ask("Recordings that haven't finished transcribing will need to be transcribed again.", "Stop transcribing and quit?", "Quit", "Keep Transcribing"))) return false;
+      }
+      return app.confirmDiscard();
+    });
     os.setTitle("Untitled Project — Hark");
     smokeTest().then((testing) => { if (!testing) updater.checkOnLaunch(); });
     const timer = setInterval(() => app.autosave(), 30_000);
@@ -44,9 +52,21 @@
       app.dirty = false;
       await app.openProject(file + ".hark");
       if (app.project.quotations.length !== 1 || app.project.codes[0]?.name !== "Smoke") throw new Error("reopened project is wrong");
+      const audio = await os.smokeTestAudio();
+      if (audio) {
+        transcriber.setModel(audio[1]);
+        await app.importFiles([audio[0]]);
+        const id = app.currentDoc?.id;
+        while (transcriber.current || transcriber.queue.length) await new Promise((r) => setTimeout(r, 200));
+        const doc = app.project.documents.find((d) => d.id === id);
+        const text = doc?.segments.map((s) => s.text).join(" ") ?? "";
+        await os.smokeLog(`  ✓ transcribed: ${text}`);
+        if (!/colleagues/i.test(text) || !doc?.segments[0].words?.length) throw new Error(`transcription is wrong: "${text}" ${app.notice?.text ?? ""}`);
+        if (!(await app.save())) throw new Error("save failed");
+      }
       await os.quit(0);
     } catch (e) {
-      console.error(e);
+      await os.smokeLog(`  ✗ smoke test failed: ${e instanceof Error ? e.message : e}`);
       await os.quit(1);
     }
     return true;
@@ -72,11 +92,14 @@
     if (k === "i" && e.altKey) return run(() => (app.showInspector = !app.showInspector));
     if (k === "k") return run(() => app.openPicker());
     if (k === "0") return run(() => app.open({ kind: "overview" }));
+    if (k === "p") return run(() => player.toggle());
     if (inField) return; // let fields undo their own typing and move their own cursor
     if (k === "z") return run(() => (e.shiftKey ? app.redo() : app.undo()));
     if (k === "y") return run(() => app.redo());
     if (e.key === "ArrowUp" && e.altKey) return run(() => app.moveSelection(-1));
     if (e.key === "ArrowDown" && e.altKey) return run(() => app.moveSelection(1));
+    if (e.key === "ArrowLeft" && e.altKey && player.ready) return run(() => player.skip(-5));
+    if (e.key === "ArrowRight" && e.altKey && player.ready) return run(() => player.skip(5));
   }
 </script>
 
@@ -109,6 +132,7 @@
 {/if}
 <ContextMenu />
 <UpdateDialog />
+<SpeechDialog />
 
 <style>
   :global(:root) {

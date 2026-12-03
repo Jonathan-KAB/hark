@@ -3,6 +3,7 @@
 import * as core from "./core";
 import type { Code, ProjectFile, Quotation } from "./core";
 import * as os from "./platform";
+import { transcriber } from "./transcriber.svelte";
 
 export type Page =
   | { kind: "overview" }
@@ -135,14 +136,13 @@ class App {
     if (!path) return;
     try {
       this.#load(core.parseProject(await os.readText(path)), path);
-      const media = this.project.documents.filter((d) => d.kind === "transcript").length;
-      if (media) this.say(`Transcripts made on a Mac open here as text. Playback and transcription are coming to this version of Hark.`);
     } catch (e) {
       this.fail(`Couldn't open ${os.baseName(path)}: ${message(e)}`);
     }
   }
 
   #load(p: ProjectFile, path: string | null) {
+    void transcriber.stopAll();
     this.project = p;
     this.path = path;
     this.dirty = false;
@@ -160,6 +160,7 @@ class App {
     if (!path || as) path = await os.chooseSaveLocation(`${this.title}.hark`, "hark", "Hark project");
     if (!path) return false;
     try {
+      core.updateRelativeMedia(this.project, path);
       await os.writeText(path, core.serializeProject(this.project));
       this.path = path;
       this.dirty = false;
@@ -186,8 +187,15 @@ class App {
     let last: string | undefined;
     for (const path of paths) {
       const ext = path.split(".").pop()?.toLowerCase() ?? "";
+      if (os.RECORDINGS.includes(ext)) {
+        this.checkpoint();
+        const doc = core.addRecording(this.project, os.stripExt(os.baseName(path)), path);
+        transcriber.enqueue({ docID: doc.id, path });
+        last = doc.id;
+        continue;
+      }
       if (!os.IMPORTABLE.includes(ext)) {
-        failed.push(`${os.baseName(path)} isn't a document Hark can import here (Word, OpenDocument, PDF or text).`);
+        failed.push(`${os.baseName(path)} isn't something Hark can import (recordings, Word, OpenDocument, PDF or text).`);
         continue;
       }
       try {
@@ -201,6 +209,21 @@ class App {
     this.busy = false;
     if (last) this.open({ kind: "document", id: last });
     if (failed.length) this.fail(failed.join(" "));
+  }
+
+  /** Transcribes (again) a document's recording. */
+  async transcribe(docID: string) {
+    const doc = core.findDoc(this.project, docID);
+    if (!doc) return;
+    const path = await this.mediaPath(doc);
+    if (!path) { this.fail(`Hark can't find the recording for ${doc.name}.`); return; }
+    transcriber.enqueue({ docID, path });
+  }
+
+  /** The recording's path on this computer, if it can be found. */
+  async mediaPath(doc: core.Doc): Promise<string | null> {
+    for (const c of core.mediaCandidates(doc, this.path)) if (await os.mediaURL([c])) return c;
+    return null;
   }
 
   // ── Navigation ──────────────────────────────────────────────────────────

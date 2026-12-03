@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { app } from "$lib/app.svelte";
   import * as core from "$lib/core";
   import type { Doc, Quotation, Segment } from "$lib/core";
   import { mod } from "$lib/platform";
   import { showContextMenu } from "$lib/contextmenu.svelte";
+  import { player } from "$lib/player.svelte";
+  import { transcriber, LANGUAGES } from "$lib/transcriber.svelte";
+  import PlayerBar from "./PlayerBar.svelte";
 
   let { doc }: { doc: Doc } = $props();
   const p = $derived(app.project);
@@ -13,6 +16,76 @@
 
   let scroller = $state<HTMLElement>();
   let chips = $state<{ x: number; y: number } | null>(null);
+
+  // ── Recording ──────────────────────────────────────────────────────────
+
+  const isTranscript = $derived(doc.kind === "transcript");
+  const status = $derived(transcriber.statusOf(doc.id));
+  const working = $derived(transcriber.current?.docID === doc.id ? transcriber.current : null);
+  const modelName = $derived(transcriber.models.find((m) => m.id === transcriber.model)?.label ?? "");
+  const languageName = $derived(LANGUAGES.find(([c]) => c === transcriber.language)?.[1] ?? transcriber.language);
+
+  // Point the player at this document's recording.
+  $effect(() => {
+    const id = doc.id, path = app.path;
+    untrack(() => player.load(core.findDoc(app.project, id), path));
+  });
+  $effect(() => { if (isTranscript && !doc.segments.length) untrack(() => transcriber.refreshModels()); });
+
+  const timedCache = new Map<string, { text: string; words: core.TimedWord[] }>();
+  function timed(seg: Segment) {
+    const hit = timedCache.get(seg.id);
+    if (hit && hit.text === seg.text) return hit.words;
+    const words = core.timedWords(seg);
+    timedCache.set(seg.id, { text: seg.text, words });
+    return words;
+  }
+
+  /** The passage being played, and its current word highlighted (CSS Custom Highlight API). */
+  let playingID = $state<string | null>(null);
+  $effect(() => {
+    const t = player.time, on = player.docID === doc.id && !!player.url && (player.playing || t > 0);
+    const seg = on ? core.segmentAt(doc, t) : undefined;
+    playingID = seg?.id ?? null;
+    const highlights = (globalThis as any).CSS?.highlights as Map<string, unknown> | undefined;
+    if (!highlights) return;
+    const word = seg ? timed(seg).findLast((w) => w.start <= t + 0.02) : undefined;
+    const el = seg && document.querySelector(`[data-text="${seg.id}"]`);
+    const range = word && el ? rangeIn(el, word.from, word.to) : null;
+    if (range) highlights.set("hark-word", new (globalThis as any).Highlight(range));
+    else highlights.delete("hark-word");
+  });
+  $effect(() => () => (globalThis as any).CSS?.highlights?.delete("hark-word"));
+
+  // Keep the passage being played in view.
+  $effect(() => {
+    const id = playingID;
+    if (id && untrack(() => player.playing)) document.getElementById(`seg-${id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
+
+  /** A DOM range for UTF-16 offsets within a passage's text element. */
+  function rangeIn(el: Element, from: number, to: number): Range | null {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let offset = 0, started = false, node: Node | null;
+    while ((node = walker.nextNode())) {
+      const len = node.textContent?.length ?? 0;
+      if (!started && from <= offset + len) { range.setStart(node, from - offset); started = true; }
+      if (started && to <= offset + len) { range.setEnd(node, to - offset); return range; }
+      offset += len;
+    }
+    return null;
+  }
+
+  /** Where in the passage's text a collapsed selection (a click) sits. */
+  function clickOffset(el: HTMLElement): number | null {
+    const sel = window.getSelection();
+    if (!sel?.rangeCount || !el.contains(sel.anchorNode)) return null;
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.setEnd(sel.anchorNode!, sel.anchorOffset);
+    return r.toString().length;
+  }
 
   // Scroll to a passage when asked (Show in Context, keyboard navigation).
   $effect(() => {
@@ -57,6 +130,12 @@
     const q = (e.target as HTMLElement).closest<HTMLElement>("[data-quotes]")?.dataset.quotes?.split(",");
     app.selectSegment(seg.id);
     app.selectedQuoteID = q?.[0] ?? null;
+    // Click a word to play from the moment it was said.
+    if (player.docID === doc.id && player.url) {
+      const at = clickOffset(e.currentTarget as HTMLElement);
+      const word = at == null ? undefined : timed(seg).find((w) => at >= w.from && at <= w.to);
+      if (word) void player.play(word.start);
+    }
   }
 
   function tint(quotes: Quotation[]) {
@@ -93,19 +172,48 @@
   }
 </script>
 
+<div class="docview">
 <div class="page" bind:this={scroller} onmouseup={readSelection} onkeyup={readSelection} role="presentation">
   <div class="head">
     <h2>{doc.name}</h2>
     <span class="secondary">{speakers ? `${speakers} speaker${speakers === 1 ? "" : "s"}` : `${doc.segments.length} passages`}</span>
   </div>
-  {#if doc.kind === "transcript"}
-    <p class="note">This transcript was made on a Mac. Its text and codes can be edited here; playback is coming to this version of Hark.</p>
+  {#if isTranscript && !doc.segments.length}
+    <div class="pending">
+      {#if working}
+        <div class="row">
+          <strong>{status}</strong>
+          <span class="spacer"></span>
+          {#if working.stage !== "model"}<button onclick={() => transcriber.stop(doc.id)}>Stop</button>{/if}
+        </div>
+        <progress max="1" value={working.stage === "transcribing" ? working.fraction : undefined}></progress>
+        {#if working.preview.length}
+          <div class="preview">{#each working.preview.slice(-40) as line}<p>{line}</p>{/each}</div>
+          <p class="tertiary small">Word timings are added when it finishes. Stopping keeps what's done.</p>
+        {:else}
+          <p class="tertiary small">Transcription runs on this computer. Nothing is uploaded.</p>
+        {/if}
+      {:else if status}
+        <div class="row"><strong>{status}</strong><span class="spacer"></span><button onclick={() => transcriber.stop(doc.id)}>Don't Transcribe</button></div>
+        <p class="tertiary small">It starts when the recordings before it are done.</p>
+      {:else if player.missing}
+        <strong>Hark can't find this recording.</strong>
+        <p class="secondary small">It was at {doc.mediaPath ?? doc.mediaRelativePath}. Put it next to the project file, then open the project again.</p>
+      {:else}
+        <strong>Not transcribed yet</strong>
+        <p class="secondary small">Transcribe it on this computer{modelName ? ` with the ${modelName} model` : ""}, language: {languageName}.</p>
+        <div class="row">
+          <button class="primary" onclick={() => app.transcribe(doc.id)}>Transcribe</button>
+          <button onclick={() => transcriber.openSettings()}>Speech Model…</button>
+        </div>
+      {/if}
+    </div>
   {/if}
 
   <div class="passages" class:with-margin={hasCodes}>
     {#each doc.segments as seg, i (seg.id)}
       {@const quotes = core.quotationsIn(p, seg.id)}
-      <div id="seg-{seg.id}" class="passage" class:selected={app.selectedSegID === seg.id}
+      <div id="seg-{seg.id}" class="passage" class:selected={app.selectedSegID === seg.id} class:playing={playingID === seg.id}
            role="presentation" onmousedown={() => app.selectSegment(seg.id)} oncontextmenu={(e) => passageMenu(e, seg)}>
         <div class="num">¶ {i + 1}</div>
         <div class="body">
@@ -142,11 +250,25 @@
     </div>
   {/if}
 </div>
+{#if isTranscript && (player.url || (player.missing && doc.segments.length)) && player.docID === doc.id}
+  <PlayerBar />
+{/if}
+</div>
 
 <style>
+  .docview { display: flex; flex-direction: column; height: 100%; }
+  .docview > .page { flex: 1; min-height: 0; height: auto; }
+  .pending { max-width: 900px; margin: 0 auto 16px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-raised); display: flex; flex-direction: column; gap: 8px; }
+  .pending .row { display: flex; align-items: center; gap: 8px; }
+  .pending .spacer { flex: 1; }
+  .pending progress { width: 100%; accent-color: var(--accent); }
+  .preview { max-height: 50vh; overflow: auto; font-size: 14.5px; line-height: 1.55; color: var(--text-2); }
+  .preview p { margin: 0 0 6px; }
+  .small { font-size: 12.5px; margin: 0; }
+  .passage.playing:not(.selected) { background: var(--bg-hover); }
+  :global(::highlight(hark-word)) { background-color: rgba(255, 196, 0, .5); }
   .page { position: relative; }
   .head { display: flex; align-items: baseline; gap: 12px; max-width: 900px; margin: 0 auto 18px; }
-  .note { max-width: 900px; margin: -8px auto 16px; font-size: 13px; color: var(--text-2); }
   .passages { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 4px; }
   .passage { display: grid; grid-template-columns: 44px 1fr; gap: 10px; padding: 8px 12px 10px 0; border-radius: 8px; border: 1px solid transparent; }
   .with-margin .passage { grid-template-columns: 44px 1fr 150px; }

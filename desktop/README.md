@@ -4,6 +4,8 @@ A preview of Hark for Windows and Linux. It opens and saves the same `.hark` pro
 
 ## What it does today
 
+- **Transcribe** recordings (MP3, M4A, WAV, FLAC, OGG, and the audio in MP4, MOV and MKV videos) on this computer with [Whisper](https://github.com/ggml-org/whisper.cpp). Nothing is uploaded. The first time, Hark asks which speech model to use and downloads it once: **Quick** (148 MB), **Balanced** (488 MB, recommended) or **Most accurate** (574 MB). Recordings are transcribed one after another, and you can keep working meanwhile. Change the model or language under **☰ → Speech Model…**.
+- **Play back** a transcript: the word being spoken is highlighted, and clicking a word plays from the moment it was said. Transcripts made on a Mac play too, if their recording is next to the project file.
 - **Import** Word (.docx), OpenDocument (.odt), PDF and text files. Each paragraph becomes a passage, and lines like `Interviewer: …` become speakers. The rules are the same as on the Mac, so a file splits the same way on every system.
 - **Code:** highlight words, press **Ctrl+K**, type a code and press **Enter**. Recent codes appear as one-click buttons next to the highlighted words.
 - **Group codes into themes:** each code and group has its own page with a definition or description, and every quotation, with *Show in Context*.
@@ -18,20 +20,23 @@ A preview of Hark for Windows and Linux. It opens and saves the same `.hark` pro
 | | Windows and Linux | Mac (when built here) |
 |---|---|---|
 | Code the selected words (or the whole passage) | Ctrl+K | ⌘K |
-| Import documents | Ctrl+I | ⌘I |
+| Import recordings and documents | Ctrl+I | ⌘I |
 | New / open / save project | Ctrl+N / Ctrl+O / Ctrl+S | ⌘N / ⌘O / ⌘S |
 | Save as | Ctrl+Shift+S | ⇧⌘S |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) | ⌘Z / ⇧⌘Z |
 | Overview | Ctrl+0 | ⌘0 |
 | Previous / next passage | Ctrl+Alt+↑ / Ctrl+Alt+↓ | ⌥⌘↑ / ⌥⌘↓ |
 | Show or hide the inspector | Ctrl+Alt+I | ⌥⌘I |
+| Play or pause | Ctrl+P | ⌘P |
+| Back / forward 5 seconds | Ctrl+Alt+← / Ctrl+Alt+→ | ⌥⌘← / ⌥⌘→ |
 | Close the code picker | Esc | Esc |
 
 In the code picker, ↑ and ↓ choose a code and Enter applies it. Splitting, merging, inserting and deleting passages are buttons in the inspector; they don't have shortcuts yet. While you're typing in a field, Ctrl+Z undoes your typing in that field.
 
 ## Not yet
 
-- Transcribing audio and video, and playback. Transcripts made on a Mac open as text that you can code. Local transcription with whisper.cpp is the next milestone.
+- Recording a meeting live, and telling speakers apart automatically.
+- Using the graphics card for transcription. It runs on the processor, so a long interview takes a while with the larger models.
 - The Word report, AI summaries and similar-passage search from the Mac app.
 
 ## Install
@@ -45,13 +50,15 @@ Download the installer for your system from the [latest release](https://github.
 | Fedora, openSUSE | `Hark-Linux-x86_64.rpm` |
 | Any Linux | `Hark-Linux-x86_64.AppImage` (make it executable, then run it) |
 
+On Linux, playback uses GStreamer. The .deb and .rpm recommend its plugins; if a recording won't play, install `gstreamer1.0-plugins-good` and `gstreamer1.0-libav` (Ubuntu, Debian) or `gstreamer1-plugins-good` and `gstreamer1-plugin-libav` (Fedora). The AppImage includes them.
+
 The installers aren't code-signed yet. On Windows, SmartScreen may warn you: choose **More info → Run anyway**.
 
 To update, install the new version over the old one; your projects aren't touched. Hark tells you when there's a new version (see *Updates* above).
 
 ## Build and test
 
-You need Node 22+ and Rust. On Linux you also need the WebKitGTK development packages ([Tauri's list](https://v2.tauri.app/start/prerequisites/)).
+You need Node 22+, Rust, CMake and Clang (whisper.cpp is compiled in). On Linux you also need the WebKitGTK development packages ([Tauri's list](https://v2.tauri.app/start/prerequisites/)).
 
 ```bash
 cd desktop
@@ -63,12 +70,12 @@ npm run tauri build     # make installers for this system
 
 The tests cover:
 - the project logic (`tests/`), including a round trip through the Mac app's own loader when Swift is available
-- the importers (`cargo test` in `src-tauri`)
+- the importers and transcription (`cargo test` in `src-tauri`; set `HARK_WHISPER_MODEL` to a `ggml-base.bin` to transcribe `tests/fixtures/speech.m4a` for real)
 - the interface, driven in Chromium and WebKit (`tests-ui/`)
 
-GitHub Actions builds and smoke-tests the Windows and Linux installers on every change. When a release is published, it attaches them to that release.
+GitHub Actions builds and smoke-tests the Windows and Linux installers on every change, including transcribing a recording with Whisper. When a release is published, it attaches them to that release.
 
 ## How it's built
 
-- **Tauri 2:** a small Rust backend (`src-tauri/`) reads and writes files and imports documents. The interface uses the system's own web view: WebView2 on Windows, WebKitGTK on Linux.
+- **Tauri 2:** a small Rust backend (`src-tauri/`) reads and writes files, imports documents, and transcribes: [Symphonia](https://github.com/pdeljanov/Symphonia) decodes the audio and [whisper-rs](https://codeberg.org/tazz4843/whisper-rs) runs whisper.cpp. The interface uses the system's own web view: WebView2 on Windows, WebKitGTK on Linux.
 - **Svelte 5** front end (`src/`). `src/lib/core.ts` holds the `.hark` format and every edit, with no UI code.

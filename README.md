@@ -52,7 +52,7 @@ After that, Hark keeps itself up to date. It checks for a new version once a day
 
 ## Windows and Linux (preview)
 
-[`desktop/`](desktop) is Hark for Windows and Linux. It opens and saves the same `.hark` projects, so you can code on any system. It imports Word, OpenDocument, PDF and text files, and has coding, code groups, code and group pages, the overview, editing and CSV export. Transcribing audio isn't there yet; it's the next milestone. Installers are attached to each release. Once a day it checks for a new version and offers the right installer for your system (**☰ → Check for Updates…**). See [desktop/README.md](desktop/README.md).
+[`desktop/`](desktop) is Hark for Windows and Linux. It opens and saves the same `.hark` projects, so you can code on any system. It transcribes recordings on the computer with Whisper (nothing is uploaded), plays them back with the spoken word highlighted, and imports Word, OpenDocument, PDF and text files. It has coding, code groups, code and group pages, the overview, editing and CSV export. Installers are attached to each release. Once a day it checks for a new version and offers the right installer for your system (**☰ → Check for Updates…**). See [desktop/README.md](desktop/README.md).
 
 ## Build from source
 
@@ -95,7 +95,7 @@ Formats: `txt`, `timestamped`, `srt`, `vtt`, `json`, `csv`.
 | Previous / next passage | ⌥⌘↑ / ⌥⌘↓ | Ctrl+Alt+↑ / Ctrl+Alt+↓ |
 | Split passage (at the cursor, or the playhead) / merge with next | ⌥⌘K / ⇧⌘M | Inspector buttons |
 | Insert / delete passage | ⇧⌘↩ / ⇧⌘⌫ | Inspector buttons |
-| Play or pause, skip 5 seconds | ⌘P, ⌥⌘← / ⌥⌘→ | — |
+| Play or pause, skip 5 seconds | ⌘P, ⌥⌘← / ⌥⌘→ | Ctrl+P, Ctrl+Alt+← / Ctrl+Alt+→ |
 | New code | ⌥⌘N | — |
 | Show or hide the inspector | ⌥⌘I | Ctrl+Alt+I |
 | Close the code picker | Esc | Esc |
@@ -125,7 +125,7 @@ docs/         header image
 - Automatic speaker detection (diarization)
 - Inter-coder agreement for teams
 - Image and survey data
-- Transcription on Windows and Linux (whisper.cpp)
+- Faster transcription on Windows and Linux using the graphics card
 
 Contributions are welcome. Open an issue or a PR.
 

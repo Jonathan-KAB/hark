@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { transcriber } from "$lib/transcriber.svelte";
   import { app } from "$lib/app.svelte";
   import * as core from "$lib/core";
   import type { Code, CodeGroup, Doc } from "$lib/core";
@@ -99,17 +100,19 @@
 
   <div class="header">
     <span>Documents</span>
-    <button class="plain add" title="Import documents" onclick={() => app.importFiles()}>＋</button>
+    <button class="plain add" title="Import recordings and documents" onclick={() => app.importFiles()}>＋</button>
   </div>
   {#each p.documents as d (d.id)}
     <button class="row" class:selected={isPage("document", d.id)} onclick={() => app.open({ kind: "document", id: d.id })}
             ondblclick={() => startRename(d.id, d.name)} oncontextmenu={(e) => docMenu(e, d)}>
       <span class="glyph">{d.kind === "transcript" ? "♪" : "¶"}</span>
       {@render nameOrField(d.id, d.name, (n) => (d.name = n))}
-      {#if counts.get(d.id)}<span class="count">{counts.get(d.id)}</span>{/if}
+      {#if transcriber.current?.docID === d.id}<span class="count">{transcriber.current.stage === "transcribing" ? `${Math.round(transcriber.current.fraction * 100)}%` : "…"}</span>
+      {:else if transcriber.queue.some((j) => j.docID === d.id)}<span class="count" title="Waiting to transcribe">⋯</span>
+      {:else if counts.get(d.id)}<span class="count">{counts.get(d.id)}</span>{/if}
     </button>
   {:else}
-    <p class="hint">Import Word, PDF or text files, or drop them on this window.</p>
+    <p class="hint">Import recordings, Word, PDF or text files, or drop them on this window.</p>
   {/each}
 
   <div class="header">

@@ -138,6 +138,66 @@ await shot("6-dark");
 await page.locator("nav").getByText("Overview").click();
 await shot("7-dark-overview");
 
+// Transcription and playback (the stand-in plays the part of Whisper)
+await page.evaluate(() => {
+  const words = (text, start, step) => text.split(" ").map((w, i) => ({ w, s: start + i * step, e: start + (i + 1) * step }));
+  const one = "Honestly, it was overwhelming.", two = "Nobody explained how the scheduling system worked.";
+  globalThis.__harkSpeech.transcripts["/data/Study/Interview 2.m4a"] = [
+    { kind: "stage", stage: "transcribing" },
+    { kind: "progress", fraction: 0.5 },
+    { kind: "preview", start: 0, text: one },
+    { kind: "progress", fraction: 1 },
+    { kind: "passage", passage: { start: 0, end: 2.5, text: one, words: words(one, 0, 0.6) } },
+    { kind: "passage", passage: { start: 2.5, end: 6, text: two, words: words(two, 2.5, 0.5) } },
+  ];
+  // Eight seconds of a quiet tone, as a WAV the browser can play.
+  const rate = 8000, n = rate * 8, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / 10) * 800, true);
+  globalThis.__harkMedia = { "/data/Study/Interview 2.m4a": URL.createObjectURL(new Blob([buf], { type: "audio/wav" })) };
+  globalThis.__harkDialog.push(["/data/Study/Interview 2.m4a"]);
+});
+await page.keyboard.press(`${mod}+i`);
+const speech = page.locator(".dialog[aria-label='Speech model']");
+await speech.waitFor();
+check((await speech.textContent()).includes("Download 488 MB and Transcribe"), "first transcription asks for a speech model (Balanced by default)");
+await shot("9-speech-model");
+await speech.getByText("Quick").click();
+await speech.getByRole("button", { name: "Download 148 MB and Transcribe" }).click();
+await page.waitForFunction(() => document.querySelectorAll(".passage").length === 2, null, { timeout: 5000 });
+check((await page.locator(".passage").nth(1).textContent()).includes("scheduling system"), "the recording is transcribed into passages");
+check((await page.locator("aside.sidebar").textContent()).includes("Interview 2"), "the transcript is listed with the documents");
+check(await page.locator("[aria-label=Playback]").count() === 1, "the player appears under the transcript");
+await shot("10-transcript");
+
+const box = await page.evaluate(() => {
+  const el = document.querySelectorAll("[data-text]")[1];
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node; while ((node = w.nextNode()) && !node.textContent.includes("scheduling"));
+  const at = node.textContent.indexOf("scheduling");
+  const r = document.createRange(); r.setStart(node, at + 2); r.setEnd(node, at + 3);
+  const b = r.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+});
+await page.mouse.click(box.x, box.y);
+await page.waitForTimeout(150);
+const t = await page.evaluate(() => globalThis.__harkPlayer.time);
+check(t >= 4.5 && t < 5.2, `clicking a word plays from when it was said (${t.toFixed(2)}s)`);
+check(await page.locator(".passage.playing").count() === 1 && (await page.locator(".passage.playing").textContent()).includes("scheduling"), "the passage being played is marked");
+check(await page.evaluate(() => !globalThis.CSS?.highlights || globalThis.CSS.highlights.has("hark-word")), "the word being spoken is highlighted");
+await page.keyboard.press(`${mod}+p`);
+await page.waitForTimeout(100);
+if (await page.evaluate(() => globalThis.__harkPlayer.playing)) { await page.keyboard.press(`${mod}+p`); await page.waitForTimeout(100); }
+check(!(await page.evaluate(() => globalThis.__harkPlayer.playing)), `${mod}+P plays and pauses`);
+await page.keyboard.press(`${mod}+s`);
+await page.waitForTimeout(150);
+const withTranscript = JSON.parse(await page.evaluate(() => globalThis.__harkDisk.get("/data/Study.hark")));
+const tdoc = withTranscript.documents.find((d) => d.name === "Interview 2");
+check(tdoc?.kind === "transcript" && tdoc.segments[1].words.length === 7 && tdoc.mediaRelativePath === "Study/Interview 2.m4a",
+  "the transcript saves with word times and a recording path relative to the project");
+
 // Update check, against a stand-in for GitHub
 await page.route("https://api.github.com/**", (route) => route.fulfill({
   contentType: "application/json", headers: { "access-control-allow-origin": "*" },

@@ -483,3 +483,112 @@ export function deleteSegment(p: ProjectFile, segID: string) {
   found.doc.segments.splice(found.index, 1);
   p.quotations = p.quotations.filter((q) => q.segmentID !== segID);
 }
+
+// ── Recordings ───────────────────────────────────────────────────────────
+
+/** A transcript waiting for its recording to be transcribed. */
+export function addRecording(p: ProjectFile, name: string, mediaPath: string): Doc {
+  const doc: Doc = { id: uuid(), name, kind: "transcript", mediaPath, memo: "", added: now(), segments: [] };
+  p.documents.push(doc);
+  return doc;
+}
+
+export interface TranscribedPassage { start: number; end: number; text: string; words: Word[] }
+
+/** Puts a finished transcription into its document. */
+export function setTranscript(p: ProjectFile, docID: string, passages: TranscribedPassage[]) {
+  const doc = findDoc(p, docID);
+  if (!doc) return;
+  doc.segments = passages.map((x) => ({
+    id: uuid(), start: x.start, end: x.end, text: x.text, speaker: "",
+    ...(x.words.length ? { words: x.words } : {}),
+  }));
+}
+
+/** Where a document's recording might be: next to the project first (so a moved project
+ *  folder still works, and a Mac project opens on Windows), then where it was found. */
+export function mediaCandidates(doc: Doc, projectPath: string | null): string[] {
+  const out: string[] = [];
+  if (doc.mediaRelativePath && projectPath) {
+    const dir = projectPath.replace(/[\\/][^\\/]*$/, "");
+    const windows = projectPath.includes("\\") && !projectPath.includes("/");
+    out.push(dir + (windows ? "\\" : "/") + (windows ? doc.mediaRelativePath.replaceAll("/", "\\") : doc.mediaRelativePath));
+  }
+  if (doc.mediaPath) out.push(doc.mediaPath);
+  return out;
+}
+
+/** Records media paths relative to the project when the recording is inside its folder.
+ *  Stored with forward slashes, as the Mac app does. */
+export function updateRelativeMedia(p: ProjectFile, projectPath: string) {
+  const dir = projectPath.replace(/[\\/][^\\/]*$/, "").replaceAll("\\", "/");
+  for (const d of p.documents) {
+    if (!d.mediaPath) continue;
+    const m = d.mediaPath.replaceAll("\\", "/");
+    if (m.toLowerCase().startsWith(dir.toLowerCase() + "/")) d.mediaRelativePath = m.slice(dir.length + 1);
+    else delete d.mediaRelativePath;
+  }
+}
+
+export interface TimedWord { from: number; to: number; start: number; end: number }
+
+const wordSegmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "word" }) : null;
+const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Each word of a passage's current text with when it was spoken. Recorded word times are
+ *  matched in order against the text, so edits don't throw them off; words typed in later
+ *  get times estimated from their neighbours. Same rules as the Mac app (Words.swift). */
+export function timedWords(seg: Segment): TimedWord[] {
+  const tokens: { from: number; to: number }[] = [];
+  if (wordSegmenter) {
+    for (const part of wordSegmenter.segment(seg.text)) {
+      if (part.isWordLike) tokens.push({ from: part.index, to: part.index + part.segment.length });
+    }
+  } else {
+    for (const m of seg.text.matchAll(/[\p{L}\p{N}'’]+/gu)) tokens.push({ from: m.index!, to: m.index! + m[0].length });
+  }
+  if (!tokens.length || !(seg.end > seg.start)) return [];
+
+  const times: ([number, number] | null)[] = tokens.map(() => null);
+  let t = 0;
+  for (const w of seg.words ?? []) {
+    const key = normalize(w.w);
+    if (!key) continue;
+    for (let j = t; j < Math.min(t + 6, tokens.length); j++) {
+      if (normalize(seg.text.slice(tokens[j].from, tokens[j].to)) === key) { times[j] = [w.s, w.e]; t = j + 1; break; }
+    }
+  }
+
+  const out: TimedWord[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const known = times[i];
+    if (known) { out.push({ ...tokens[i], start: known[0], end: known[1] }); i++; continue; }
+    let j = i;
+    while (j < tokens.length && !times[j]) j++;
+    const from = out.length ? out[out.length - 1].end : seg.start;
+    const to = j < tokens.length ? times[j]![0] : seg.end;
+    const lengths = tokens.slice(i, j).map((r) => r.to - r.from + 1);
+    const total = lengths.reduce((a, b) => a + b, 0);
+    let at = from;
+    for (let k = i; k < j; k++) {
+      const dur = (Math.max(0, to - from) * lengths[k - i]) / total;
+      out.push({ ...tokens[k], start: at, end: at + dur });
+      at += dur;
+    }
+    i = j;
+  }
+  return out;
+}
+
+/** The passage being spoken at time `t`. */
+export function segmentAt(doc: Doc, t: number): Segment | undefined {
+  let found: Segment | undefined;
+  for (const s of doc.segments) {
+    if (s.end <= s.start) continue;
+    if (s.start <= t) found = s;
+    if (s.start <= t && t < s.end) return s;
+    if (s.start > t) break;
+  }
+  return found && t - found.end < 1.5 ? found : undefined;
+}

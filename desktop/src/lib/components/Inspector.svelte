@@ -2,6 +2,7 @@
   import { app } from "$lib/app.svelte";
   import * as core from "$lib/core";
   import { isMac, mod } from "$lib/platform";
+  import { player } from "$lib/player.svelte";
 
   const p = $derived(app.project);
   const found = $derived(app.selectedSegment);
@@ -66,6 +67,18 @@
       <button class="wide" onclick={() => app.openPicker({ kind: "passage", segID: seg.id })}>Code Whole Passage…</button>
     </section>
 
+    {#if found.doc.kind === "transcript" && seg.end > seg.start}
+      <section>
+        <div class="section-title">Time</div>
+        <div class="time">
+          <span>{core.clock(seg.start)} – {core.clock(seg.end)}</span>
+          {#if player.docID === found.doc.id && player.url}
+            <button onclick={() => player.play(seg.start)}>▶ Play Passage</button>
+          {/if}
+        </div>
+      </section>
+    {/if}
+
     <section>
       <div class="section-title">Speaker</div>
       <input bind:value={speakerDraft} placeholder="No speaker"
@@ -116,6 +129,7 @@
   .add { color: var(--text-2); }
   .comment { font-size: 12px; padding: 3px 6px; background: transparent; }
   .wide { width: 100%; }
+  .time { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
   .hint { font-size: 12px; color: var(--text-3); margin: 0; }
   .actions button { text-align: left; }
   .danger { color: var(--danger); }

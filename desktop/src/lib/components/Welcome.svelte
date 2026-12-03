@@ -10,7 +10,7 @@
   <div class="cards">
     <button class="card" onclick={() => app.importFiles()}>
       <strong>Import</strong>
-      <span class="secondary">Word, OpenDocument, PDF and text files. Lines like “Interviewer: …” become speakers.</span>
+      <span class="secondary">Recordings are transcribed on this computer. Word, OpenDocument, PDF and text files too; lines like “Interviewer: …” become speakers.</span>
     </button>
     <button class="card" onclick={() => app.openProject()}>
       <strong>Open a project</strong>

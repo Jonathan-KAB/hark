@@ -22,7 +22,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost https://api.github.com"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost https://api.github.com; media-src 'self' asset: http://asset.localhost",
+      "assetProtocol": { "enable": true, "scope": [] }
     }
   },
   "bundle": {
@@ -43,7 +44,9 @@
       "icons/icon.ico"
     ],
     "linux": {
-      "deb": { "section": "science" }
+      "deb": { "section": "science", "recommends": ["gstreamer1.0-plugins-good", "gstreamer1.0-libav"] },
+      "rpm": { "recommends": ["gstreamer1-plugins-good", "gstreamer1-plugin-libav"] },
+      "appimage": { "bundleMediaFramework": true }
     }
   }
 }

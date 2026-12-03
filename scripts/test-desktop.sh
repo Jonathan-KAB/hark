@@ -4,7 +4,8 @@
 #    when Swift is available
 #  - the Rust importers (Word, OpenDocument, PDF, text)
 #  - the interface itself, driven in Chromium and WebKit (needs Playwright's browsers)
-#  - with --app: a smoke test of the packaged app (import, code, save, reopen)
+#  - with --app: a smoke test of the packaged app (import, code, save, reopen, and with
+#    HARK_MODELS_DIR set, transcribe a recording with ggml-base.bin from that folder)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -46,6 +47,8 @@ if [ "${1:-}" = "--app" ]; then
   echo "Packaged app"
   npx tauri build --bundles app > "$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; exit 1; }
   cp tests/fixtures/interview.docx "$WORK/smoke.docx"
+  # With HARK_MODELS_DIR naming a folder that holds ggml-base.bin, it also transcribes a recording.
+  if [ -n "${HARK_MODELS_DIR:-}" ]; then cp tests/fixtures/speech.m4a "$WORK/speech.m4a"; export HARK_SMOKE_AUDIO="$WORK/speech.m4a"; fi
   HARK_SMOKE_TEST="$WORK/smoke.docx" src-tauri/target/release/bundle/macos/Hark.app/Contents/MacOS/hark
   [ -f "$WORK/smoke.docx.hark" ] && echo "  ✓ imports, codes, saves and reopens a project"
 fi
