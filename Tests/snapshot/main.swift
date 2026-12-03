@@ -1,0 +1,85 @@
+// Renders the app's views to PNGs, without needing screen recording: run scripts/snapshot.sh
+import AppKit
+import HarkCore
+import SwiftUI
+
+@MainActor func render(_ window: NSWindow, _ name: String, _ out: String) async {
+    for _ in 0..<6 { window.contentView?.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(120)) }
+    let view = window.contentView!.superview!   // the frame view, so the toolbar is included
+    guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+    view.cacheDisplay(in: view.bounds, to: rep)
+    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(out)/\(name).png"))
+    print("wrote \(name).png")
+}
+
+@MainActor func part<V: View>(_ v: V, _ m: ProjectModel, _ name: String, _ out: String, width: CGFloat, height: CGFloat) async {
+    let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+                     styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+    w.contentView = NSHostingView(rootView: v.environment(m).frame(width: width, height: height))
+    w.setFrameOrigin(NSPoint(x: -4000, y: 1000))
+    w.orderFrontRegardless()
+    await render(w, name, out)
+    w.orderOut(nil)
+}
+
+@main struct Snapshot { @MainActor static func main() async {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let out = CommandLine.arguments.dropFirst().first ?? "."
+    let fixtures = ProcessInfo.processInfo.environment["HARK_FIXTURES"] ?? "."
+    let m = ProjectModel()
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
+                          styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+    window.toolbarStyle = .unified
+    window.contentView = NSHostingView(rootView: ContentView().environment(m))
+    window.setFrameOrigin(NSPoint(x: -4000, y: 0))
+    window.orderFrontRegardless()
+
+    m.selection = .overview
+    await render(window, "1-welcome", out)
+
+    m.importFiles(["interview.docx", "interview.pdf", "interview.txt"].map { URL(fileURLWithPath: "\(fixtures)/\($0)") })
+    // Code a few things so the views have content.
+    for (i, doc) in m.documents.enumerated() {
+        m.selection = .document(doc.id); m.selectionDidChange()
+        let seg = doc.segments[3]
+        m.select(seg.id)
+        let r = (seg.text as NSString).range(of: "trust management")
+        if r.location != NSNotFound { m.textSelection = r; m.openCodePicker(); m.codeQuery = "Distrust"; m.commitCodePicker(nil) }
+        let s1 = doc.segments[1]; m.select(s1.id)
+        let r2 = (s1.text as NSString).range(of: "overwhelming")
+        if r2.location != NSNotFound { m.textSelection = r2; m.openCodePicker(); m.codeQuery = "Overwhelmed"; m.commitCodePicker(nil) }
+    }
+    m.searchText = "colleagues"; m.beginAutoCode(); m.codeQuery = "Peer support"; m.commitCodePicker(nil); m.searchText = ""
+
+    let emotions = m.createGroup(named: "Emotions", with: [m.codes.first { $0.name == "Overwhelmed" }!.id])
+    m.createGroup(named: "Workplace", with: [m.codes.first { $0.name == "Distrust" }!.id])
+    m.setGroupMemo("How participants felt during their first year.", for: emotions.id)
+    m.createCode(named: "Relief", in: emotions.id)
+
+    m.selection = .document(m.documents[0].id); m.selectionDidChange()
+    m.select(m.documents[0].segments[3].id)
+    await render(window, "2-document", out)
+    m.selection = .code(m.codes[0].id)
+    await render(window, "3-code", out)
+    m.selection = .overview
+    await render(window, "4-overview", out)
+    m.selection = .group(emotions.id)
+    await render(window, "5-group", out)
+
+    // Panels the offscreen window doesn't draw, each in a window of its own.
+    m.selection = .document(m.documents[0].id); m.selectionDidChange()
+    m.select(m.documents[0].segments[1].id)
+    await part(Sidebar(), m, "6-sidebar", out, width: 260, height: 600)
+    await part(Inspector(), m, "7-inspector", out, width: 320, height: 760)
+    m.selectedSegmentID = nil
+    await part(Inspector(), m, "8-inspector-empty", out, width: 320, height: 500)
+    m.select(m.documents[0].segments[1].id)
+    m.textSelection = NSRange(location: 0, length: 8)
+    m.openCodePicker()
+    await part(CodePickerSheet(), m, "9-picker", out, width: 460, height: 420)
+    m.codeQuery = "emo"
+    await part(CodePickerSheet(), m, "10-picker-search", out, width: 460, height: 420)
+    exit(0)
+}}

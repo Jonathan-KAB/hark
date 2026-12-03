@@ -13,6 +13,7 @@ enum SidebarItem: Hashable {
     case overview
     case document(UUID)
     case code(UUID)
+    case group(UUID)
 }
 
 struct Notice: Equatable {
@@ -30,6 +31,7 @@ enum CodeTarget: Equatable {
 
 enum RenameTarget: Equatable {
     case code(UUID)
+    case group(UUID)
     case document(UUID)
 }
 
@@ -50,6 +52,7 @@ final class ProjectModel {
     // MARK: Project content
     var documents: [Document] = []
     var codes: [Code] = []
+    var groups: [CodeGroup] = []
     var quotations: [Quotation] = []
     var localeID = "en-US"
     var researchQuestion = ""
@@ -64,10 +67,14 @@ final class ProjectModel {
     var showInspector = true
     var isDropTargeted = false
     var recentCodeIDs: [UUID] = []
+    /// Code groups folded shut in the sidebar.
+    var collapsedGroups: Set<UUID> = []
 
     // MARK: Sheets & prompts (kept here: SwiftUI's @State macro isn't available without Xcode)
     var codeTarget: CodeTarget?
     var codeQuery = ""
+    /// The group new codes made in the picker go into.
+    var pickerGroupID: UUID?
     var renameTarget: RenameTarget?
     var renameText = ""
     var suggestionReview: SuggestionReview?
@@ -494,6 +501,7 @@ final class ProjectModel {
         if isRecording { toggleRecording() }
         documents = []
         codes = []
+        groups = []
         quotations = []
         researchQuestion = ""
         projectURL = nil
@@ -522,6 +530,7 @@ final class ProjectModel {
             newProjectState()
             documents = file.documents
             codes = file.codes
+            groups = file.groups
             quotations = file.quotations
             localeID = file.localeID
             researchQuestion = file.researchQuestion
@@ -541,7 +550,7 @@ final class ProjectModel {
 
     private func newProjectState() {
         cancelTranscription()
-        documents = []; codes = []; quotations = []
+        documents = []; codes = []; groups = []; quotations = []; collapsedGroups = []
         similar = [:]; keyTermsCache = [:]; recentCodeIDs = []
         mediaDocID = nil
         player.replaceCurrentItem(with: nil)
@@ -599,7 +608,7 @@ final class ProjectModel {
             documents[i].mediaRelativePath = p.hasPrefix(dir.path + "/") ? String(p.dropFirst(dir.path.count + 1)) : nil
         }
 
-        let file = ProjectFile(documents: documents, codes: codes, quotations: quotations,
+        let file = ProjectFile(documents: documents, codes: codes, groups: groups, quotations: quotations,
                                localeID: localeID, researchQuestion: researchQuestion)
         do {
             let encoder = JSONEncoder()

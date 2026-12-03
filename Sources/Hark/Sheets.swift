@@ -32,15 +32,19 @@ struct CodePickerSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if !query.isEmpty, exact == nil {
                         PickerRow(color: Code.palette[model.codes.count % Code.palette.count],
-                                  title: "Create “\(query)”", systemImage: "plus.circle.fill") {
+                                  title: "Create “\(query)”",
+                                  detail: model.pickerGroupID.flatMap(model.group).map { "in \($0.name)" } ?? "",
+                                  systemImage: "plus.circle.fill") {
                             model.commitCodePicker(nil)
                         }
                     }
-                    ForEach(matches) { code in
-                        PickerRow(color: code.color, title: code.name, detail: "\(model.count(of: code))",
-                                  isRecent: model.recentCodeIDs.contains(code.id) && query.isEmpty) {
-                            model.commitCodePicker(code.id)
+                    if query.isEmpty {
+                        ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                            PickerHeader(title: section.title)
+                            ForEach(section.codes) { code in row(code) }
                         }
+                    } else {
+                        ForEach(matches) { code in row(code, showGroup: true) }
                     }
                     if matches.isEmpty && query.isEmpty {
                         Text("No codes yet. Type a name to create your first one.")
@@ -51,15 +55,65 @@ struct CodePickerSheet: View {
             }
             .frame(height: 220)
 
-            HStack {
-                Text("Return to apply · Esc to cancel").font(.caption).foregroundStyle(.tertiary)
+            HStack(spacing: 10) {
+                Text("Return applies · Esc cancels").font(.caption).foregroundStyle(.tertiary).lineLimit(1).fixedSize()
                 Spacer()
+                if !model.groups.isEmpty {
+                    Picker("New codes go in:", selection: $model.pickerGroupID) {
+                        Text("No group").tag(UUID?.none)
+                        Divider()
+                        ForEach(model.groups) { g in Text(g.name).tag(Optional(g.id)) }
+                    }
+                    .font(.caption)
+                    .controlSize(.small)
+                    .fixedSize()
+                    .help("The group a newly created code is filed under")
+                }
                 Button("Cancel") { model.codeTarget = nil }
                     .keyboardShortcut(.cancelAction)
             }
         }
         .padding(18)
-        .frame(width: 420)
+        .frame(width: 460)
+    }
+
+    /// Recent codes first, then the codebook by group.
+    private var sections: [(title: String, codes: [Code])] {
+        let recent = model.recentCodeIDs.compactMap(model.code)
+        let byName: ([Code]) -> [Code] = { $0.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending } }
+        var out: [(String, [Code])] = []
+        if !recent.isEmpty && model.codes.count > 6 { out.append(("Recent", recent)) }
+        for g in model.groups {
+            let cs = model.codes(inGroup: g.id)
+            if !cs.isEmpty { out.append((g.name, byName(cs))) }
+        }
+        let loose = model.codes(inGroup: nil)
+        if !loose.isEmpty { out.append((model.groups.isEmpty ? (out.isEmpty ? "" : "All codes") : "No group", byName(loose))) }
+        return out
+    }
+
+    private func row(_ code: Code, showGroup: Bool = false) -> some View {
+        let group = showGroup ? code.groupID.flatMap(model.group)?.name : nil
+        return PickerRow(color: code.color, title: code.name,
+                         detail: [group, "\(model.count(of: code))"].compactMap { $0 }.joined(separator: " · "),
+                         isRecent: model.recentCodeIDs.first == code.id) {
+            model.commitCodePicker(code.id)
+        }
+    }
+}
+
+private struct PickerHeader: View {
+    let title: String
+
+    var body: some View {
+        if !title.isEmpty {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
+                .padding(.bottom, 2)
+        }
     }
 }
 
@@ -80,7 +134,7 @@ private struct PickerRow: View {
                     Circle().fill(color).frame(width: 10, height: 10)
                 }
                 Text(title)
-                if isRecent { Text("recent").font(.caption2).foregroundStyle(.tertiary) }
+                if isRecent { Text("last used").font(.caption2).foregroundStyle(.tertiary) }
                 Spacer()
                 Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }

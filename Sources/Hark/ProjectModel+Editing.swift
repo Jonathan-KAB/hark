@@ -10,19 +10,20 @@ extension ProjectModel {
     /// Saves the state an edit is about to change, so ⌘Z can restore it.
     /// `doc` limits the snapshot to one document; nil snapshots codes & quotations only.
     func checkpoint(_ action: String, doc docID: UUID? = nil) {
-        let snapshot = Snapshot(documents: nil, document: docID.flatMap(document), codes: codes, quotations: quotations)
+        let snapshot = Snapshot(documents: nil, document: docID.flatMap(document), codes: codes, groups: groups, quotations: quotations)
         register(snapshot, action)
     }
 
     /// Snapshot of every document, for changes to the document list itself.
     func checkpointAll(_ action: String) {
-        register(Snapshot(documents: documents, document: nil, codes: codes, quotations: quotations), action)
+        register(Snapshot(documents: documents, document: nil, codes: codes, groups: groups, quotations: quotations), action)
     }
 
     struct Snapshot {
         var documents: [Document]?
         var document: Document?
         var codes: [Code]
+        var groups: [CodeGroup]
         var quotations: [Quotation]
     }
 
@@ -38,7 +39,7 @@ extension ProjectModel {
         // Register the inverse first, so redo works.
         let inverse = Snapshot(documents: s.documents == nil ? nil : documents,
                                document: s.document.flatMap { document($0.id) },
-                               codes: codes, quotations: quotations)
+                               codes: codes, groups: groups, quotations: quotations)
         register(inverse, action)
         if let docs = s.documents {
             documents = docs
@@ -46,16 +47,18 @@ extension ProjectModel {
             documents[i] = doc
         }
         codes = s.codes
+        groups = s.groups
         quotations = s.quotations
         textCheckpointKey = nil
         if let sel = selectedSegmentID, segment(sel) == nil { selectedSegmentID = nil }
         if let q = selectedQuotationID, quotation(q) == nil { selectedQuotationID = nil }
         if case .document(let id) = selection, document(id) == nil { selection = .overview }
         if case .code(let id) = selection, code(id) == nil { selection = .overview }
+        if case .group(let id) = selection, group(id) == nil { selection = .overview }
     }
 
     /// One undo step per typing session in a field, rather than one per keystroke.
-    private func typingCheckpoint(_ key: String, _ action: String, doc: UUID? = nil) {
+    func typingCheckpoint(_ key: String, _ action: String, doc: UUID? = nil) {
         guard textCheckpointKey != key else { return }
         checkpoint(action, doc: doc)
         textCheckpointKey = key
@@ -241,6 +244,7 @@ extension ProjectModel {
         switch target {
         case .code(let id): renameText = code(id)?.name ?? ""
         case .document(let id): renameText = document(id)?.name ?? ""
+        case .group(let id): renameText = group(id)?.name ?? ""
         }
         renameTarget = target
     }
@@ -254,6 +258,10 @@ extension ProjectModel {
             guard let i = codes.firstIndex(where: { $0.id == id }), codes[i].name != name else { return }
             checkpoint("Rename Code")
             codes[i].name = name
+        case .group(let id):
+            guard let i = groups.firstIndex(where: { $0.id == id }), groups[i].name != name else { return }
+            checkpoint("Rename Group")
+            groups[i].name = name
         case .document(let id):
             guard let i = docIndex(id), documents[i].name != name else { return }
             checkpointAll("Rename Document")
@@ -293,24 +301,25 @@ extension ProjectModel {
     // MARK: - Codes
 
     @discardableResult
-    func createCode(named name: String) -> Code {
+    func createCode(named name: String, in groupID: UUID? = nil) -> Code {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let existing = codes.first(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
             return existing
         }
         checkpoint("New Code")
-        let code = Code(name: trimmed.isEmpty ? "New Code" : trimmed, colorIndex: codes.count % Code.palette.count)
+        let code = Code(name: trimmed.isEmpty ? "New Code" : trimmed, colorIndex: codes.count % Code.palette.count,
+                        groupID: groupID.flatMap { group($0)?.id })
         codes.append(code)
         return code
     }
 
-    func newCodeFromSidebar() {
-        let code = createCode(named: uniqueName("New Code"))
+    func newCodeFromSidebar(in groupID: UUID? = nil) {
+        let code = createCode(named: uniqueName("New Code"), in: groupID)
         selection = .code(code.id)
         beginRename(.code(code.id))
     }
 
-    private func uniqueName(_ base: String) -> String {
+    func uniqueName(_ base: String) -> String {
         var name = base, n = 2
         while codes.contains(where: { $0.name == name }) { name = "\(base) \(n)"; n += 1 }
         return name
@@ -399,7 +408,10 @@ extension ProjectModel {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         let all = recent + rest
         guard !q.isEmpty else { return all }
-        return all.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        return all.filter {
+            $0.name.localizedCaseInsensitiveContains(q)
+                || ($0.groupID.flatMap(group)?.name.localizedCaseInsensitiveContains(q) ?? false)
+        }
     }
 
     /// Apply the picked code (or create one named after the query) to the target.
@@ -407,7 +419,7 @@ extension ProjectModel {
         guard let target = codeTarget else { return }
         let id = codeID ?? {
             let q = codeQuery.trimmingCharacters(in: .whitespaces)
-            return q.isEmpty ? nil : createCode(named: q).id
+            return q.isEmpty ? nil : createCode(named: q, in: pickerGroupID).id
         }()
         codeTarget = nil
         guard let id else { return }

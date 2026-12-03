@@ -16,21 +16,20 @@ struct Inspector: View {
                     TimingSection(segment: seg)
                 }
                 Section("Note") {
-                    TextField("Add a note about this passage", text: Binding(
-                        get: { seg.memo }, set: { model.setNote($0, for: seg.id) }
-                    ), axis: .vertical)
+                    TextField("Note", text: Binding(get: { seg.memo }, set: { model.setNote($0, for: seg.id) }),
+                              prompt: Text("Add a note about this passage"), axis: .vertical)
                     .lineLimit(2...6)
                     .labelsHidden()
                 }
-                Section {
-                    Button("Split Passage") { model.split(seg.id) }
+                Section("Passage") {
+                    ActionRow(title: "Split Passage", symbol: "scissors", shortcut: "⌥⌘K") { model.split(seg.id) }
                         .disabled(!(model.canSplitAtCursor(seg.id) || model.canSplitAtPlayhead(seg.id)))
                         .help("Splits at the text cursor, or else at the playhead")
-                    Button("Merge with Next") { model.mergeWithNext(seg.id) }
+                    ActionRow(title: "Merge with Next", symbol: "arrow.down.to.line", shortcut: "⇧⌘M") { model.mergeWithNext(seg.id) }
                         .disabled(!model.canMergeWithNext(seg.id))
-                    Button("Insert Passage After") { model.insertSegment(after: seg.id) }
+                    ActionRow(title: "Insert Passage After", symbol: "plus", shortcut: "⇧⌘↩") { model.insertSegment(after: seg.id) }
                         .disabled(model.isLocked(doc.id))
-                    Button("Delete Passage", role: .destructive) { model.deleteSegment(seg.id) }
+                    ActionRow(title: "Delete Passage", symbol: "trash", shortcut: "⇧⌘⌫", destructive: true) { model.deleteSegment(seg.id) }
                         .disabled(model.isLocked(doc.id))
                 }
             }
@@ -50,6 +49,31 @@ struct Inspector: View {
             }
             .padding(18)
         }
+    }
+}
+
+/// A full-width, borderless action in a form: icon, title and its shortcut, all aligned.
+private struct ActionRow: View {
+    @Environment(\.isEnabled) private var isEnabled
+    let title: String
+    let symbol: String
+    var shortcut = ""
+    var destructive = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).frame(width: 18)
+                Text(title)
+                Spacer()
+                Text(shortcut).font(.callout).foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(destructive && isEnabled ? AnyShapeStyle(Color.red) : AnyShapeStyle(.primary))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .opacity(isEnabled ? 1 : 0.45)
     }
 }
 
@@ -83,12 +107,10 @@ private struct QuotationsSection: View {
             ForEach(quotes) { q in
                 QuotationCard(quote: q, isSelected: q.id == model.selectedQuotationID)
             }
-            Button {
+            ActionRow(title: "Code Whole Passage…", symbol: "tag", shortcut: "⌘K") {
                 model.textSelection = nil
                 model.selectedQuotationID = nil
                 model.openCodePicker()
-            } label: {
-                Label("Code Whole Passage…", systemImage: "tag")
             }
         } header: {
             Text("Quotations")
@@ -137,7 +159,8 @@ struct QuotationCard: View {
             }
             TextField("Comment", text: Binding(get: { quote.comment },
                                                set: { model.setComment($0, for: quote.id) }),
-                      axis: .vertical)
+                      prompt: Text("Add a comment"), axis: .vertical)
+                .labelsHidden()
                 .font(.caption)
                 .textFieldStyle(.plain)
                 .lineLimit(1...4)

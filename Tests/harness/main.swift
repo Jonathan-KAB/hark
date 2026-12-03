@@ -80,6 +80,29 @@ import Foundation
   let terms = m.keyTerms(for: m.documents[0].id)
   check(terms.contains { $0.term == "management" }, "key terms include 'management': \(terms.map(\.term))")
 
+  print("Code groups")
+  m.pickerGroupID = nil
+  let g = m.createGroup(named: "Workplace", with: [distrust])
+  check(m.code(distrust)?.groupID == g.id && m.codes(inGroup: g.id).count == 1, "group created holding a code")
+  check(m.count(ofGroup: g.id) == m.quotations(withCode: distrust).count, "group counts its codes' quotations")
+  check(m.createGroup(named: "workplace").id == g.id, "same name reuses the group")
+  m.pickerGroupID = g.id
+  m.select(m.documents[0].segments[1].id); m.textSelection = NSRange(location: 0, length: 8)
+  m.openCodePicker(); m.codeQuery = "Scheduling"; m.commitCodePicker(nil)
+  let sched = m.codes.first { $0.name == "Scheduling" }!
+  check(sched.groupID == g.id, "picker files new codes in the chosen group")
+  check(m.pickerCodes("work").contains { $0.id == sched.id }, "picker search matches group names")
+  check(m.codesInBookOrder.first?.groupID == g.id, "codebook lists grouped codes first")
+  m.move(codes: [sched.id], to: nil)
+  check(m.code(sched.id)?.groupID == nil, "remove code from group")
+  let um = UndoManager(); um.groupsByEvent = false; m.undoManager = um
+  m.undoManager?.beginUndoGrouping(); m.deleteGroup(g.id); m.undoManager?.endUndoGrouping()
+  check(m.groups.isEmpty && m.code(distrust)?.groupID == nil && m.code(distrust) != nil, "deleting a group keeps its codes")
+  um.undo()
+  check(m.groups.count == 1 && m.code(distrust)?.groupID == g.id, "undo restores the group")
+  m.undoManager = nil
+  m.pickerGroupID = nil
+
   print("Save, reload, migrate")
   let url = URL(fileURLWithPath: "\(dir)/test.hark")
   try? FileManager.default.removeItem(at: url)
@@ -87,7 +110,8 @@ import Foundation
   check(m.saveProject(), "saved")
   let m2 = ProjectModel()
   m2.openProject(url)
-  check(m2.documents.count == 3 && m2.codes.count == 3 && m2.quotations.count == m.quotations.count, "reloaded \(m2.documents.count) docs, \(m2.codes.count) codes, \(m2.quotations.count) quotes")
+  check(m2.groups.count == 1 && m2.code(distrust)?.groupID == m2.groups[0].id, "groups saved and reloaded")
+  check(m2.documents.count == 3 && m2.codes.count == 4 && m2.quotations.count == m.quotations.count, "reloaded \(m2.documents.count) docs, \(m2.codes.count) codes, \(m2.quotations.count) quotes")
   let v1 = """
   {"localeID":"en-GB","sourceName":"Meeting.m4a","segments":[{"id":"\(UUID())","start":0,"end":2,"text":"Hello there","codeIDs":["11111111-1111-1111-1111-111111111111"]}],"codes":[{"id":"11111111-1111-1111-1111-111111111111","name":"Greeting","colorIndex":2}]}
   """
@@ -102,7 +126,7 @@ import Foundation
   m.deleteQuotation(delete)
   check(m.quotation(delete) == nil, "delete quotation")
   m.merge(code: m.codes[1].id, into: distrust)
-  check(m.codes.count == 2, "merge codes")
+  check(m.codes.count == 3, "merge codes")
 
   print("Transcription queue")
   if FileManager.default.fileExists(atPath: "\(dir)/speech.aiff") {

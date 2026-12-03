@@ -14,6 +14,9 @@ struct Sidebar: View {
             }
 
             Section {
+                if model.documents.isEmpty {
+                    SidebarHint(text: "Import recordings, Word files or PDFs, or record a meeting.")
+                }
                 ForEach(model.documents) { doc in
                     DocumentRow(document: doc)
                         .tag(SidebarItem.document(doc.id))
@@ -32,45 +35,96 @@ struct Sidebar: View {
                 }
                 .onMove { model.moveDocuments(from: $0, to: $1) }
             } header: {
-                HStack {
-                    Text("Documents")
-                    Spacer()
-                    Menu {
-                        Button("Import Recordings or Documents…") { model.showImportPanel() }
-                        Button("Record a Meeting") { model.toggleRecording() }
-                            .disabled(model.isRecording || model.transcribingID != nil)
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("Add documents")
+                SidebarHeader(title: "Documents", help: "Add documents") {
+                    Button("Import Recordings or Documents…") { model.showImportPanel() }
+                    Button("Record a Meeting") { model.toggleRecording() }
+                        .disabled(model.isRecording || model.transcribingID != nil)
                 }
             }
 
             Section {
-                if model.codes.isEmpty {
-                    Text("Codes appear here as you create them. Highlight text and press ⌘K.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .selectionDisabled()
+                if model.codes.isEmpty && model.groups.isEmpty {
+                    SidebarHint(text: "Highlight words in a document and press ⌘K. Your codes appear here.")
                 }
-                ForEach(model.codes) { code in
-                    CodeRow(code: code)
-                        .tag(SidebarItem.code(code.id))
+                ForEach(model.groups) { group in
+                    DisclosureGroup(isExpanded: Binding(
+                        get: { !model.collapsedGroups.contains(group.id) },
+                        set: { open in
+                            if open { model.collapsedGroups.remove(group.id) } else { model.collapsedGroups.insert(group.id) }
+                        }
+                    )) {
+                        let members = model.codes(inGroup: group.id)
+                        if members.isEmpty {
+                            SidebarHint(text: "Drag codes here.")
+                        }
+                        ForEach(members) { code in
+                            CodeRow(code: code).tag(SidebarItem.code(code.id))
+                        }
+                    } label: {
+                        GroupRow(group: group).tag(SidebarItem.group(group.id))
+                    }
+                }
+                ForEach(model.codes(inGroup: nil)) { code in
+                    CodeRow(code: code).tag(SidebarItem.code(code.id))
                 }
             } header: {
-                HStack {
-                    Text("Codes")
-                    Spacer()
-                    Button { model.newCodeFromSidebar() } label: { Image(systemName: "plus") }
-                        .buttonStyle(.borderless)
-                        .help("New code")
+                SidebarHeader(title: "Codes", help: "New code or group") {
+                    Button("New Code") { model.newCodeFromSidebar() }
+                    Button("New Group") { model.newGroupFromSidebar() }
                 }
             }
         }
         .listStyle(.sidebar)
+    }
+}
+
+/// Section title with a + menu. Both sections use this so the buttons line up.
+private struct SidebarHeader<Items: View>: View {
+    let title: String
+    let help: String
+    @ViewBuilder let items: () -> Items
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(title)
+            Spacer(minLength: 8)
+            Menu { items() } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(help)
+        }
+    }
+}
+
+/// Grey explanatory text inside a sidebar section. Wraps rather than truncating.
+private struct SidebarHint: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .selectionDisabled()
+    }
+}
+
+/// Right-aligned count used by every sidebar row, so the numbers line up.
+private struct RowCount: View {
+    let value: Int
+
+    var body: some View {
+        Text(value > 0 ? "\(value)" : "")
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
     }
 }
 
@@ -94,12 +148,41 @@ private struct DocumentRow: View {
                 } else if model.queue.contains(document.id) {
                     Image(systemName: "clock").font(.caption).foregroundStyle(.secondary).help("Waiting to be transcribed")
                 } else {
-                    let n = model.quotations(inDocument: document.id).count
-                    if n > 0 { Text("\(n)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                    RowCount(value: model.quotations(inDocument: document.id).count)
                 }
             }
         } icon: {
             Image(systemName: document.kind == .transcript ? "waveform" : "doc.text")
+        }
+    }
+}
+
+private struct GroupRow: View {
+    @Environment(ProjectModel.self) private var model
+    let group: CodeGroup
+
+    var body: some View {
+        Label {
+            HStack {
+                Text(group.name).lineLimit(1)
+                Spacer()
+                RowCount(value: model.count(ofGroup: group.id))
+            }
+        } icon: {
+            Image(systemName: "folder")
+        }
+        .help(group.memo.isEmpty ? "Code group: \(group.name)" : group.memo)
+        .dropDestination(for: String.self) { items, _ in
+            let ids = items.compactMap(UUID.init(uuidString:))
+            model.move(codes: ids, to: group.id)
+            return !ids.isEmpty
+        }
+        .contextMenu {
+            Button("Rename…") { model.beginRename(.group(group.id)) }
+            Button("New Code in Group") { model.newCodeFromSidebar(in: group.id) }
+            Divider()
+            Button("Delete Group", role: .destructive) { model.deleteGroup(group.id) }
+                .help("The codes in it are kept, without a group")
         }
     }
 }
@@ -113,14 +196,17 @@ private struct CodeRow: View {
             HStack {
                 Text(code.name).lineLimit(1)
                 Spacer()
-                Text("\(model.count(of: code))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                RowCount(value: model.count(of: code))
             }
         } icon: {
-            Circle().fill(code.color).frame(width: 10, height: 10)
+            Circle().fill(code.color).frame(width: 9, height: 9)
+                .frame(width: 16, height: 16)
         }
         .help(code.definition.isEmpty ? code.name : code.definition)
+        .draggable(code.id.uuidString)
         .contextMenu {
             Button("Rename…") { model.beginRename(.code(code.id)) }
+            GroupMenu(code: code)
             Menu("Color") {
                 ForEach(Code.palette.indices, id: \.self) { i in
                     Button(Code.paletteNames[i]) { model.setColor(i, for: code.id) }
@@ -134,6 +220,35 @@ private struct CodeRow: View {
             .disabled(model.codes.count < 2)
             Divider()
             Button("Delete Code…", role: .destructive) { model.deleteCode(code.id) }
+        }
+    }
+}
+
+/// "Group ▸" menu: file a code under a group, take it out, or start a new group with it.
+struct GroupMenu: View {
+    @Environment(ProjectModel.self) private var model
+    let code: Code
+    var title = "Group"
+
+    var body: some View {
+        Menu(title) { GroupMenuItems(code: code) }
+    }
+}
+
+struct GroupMenuItems: View {
+    @Environment(ProjectModel.self) private var model
+    let code: Code
+
+    var body: some View {
+        Group {
+            ForEach(model.groups) { g in
+                Toggle(g.name, isOn: Binding(get: { code.groupID == g.id },
+                                             set: { _ in model.move(codes: [code.id], to: g.id) }))
+            }
+            if !model.groups.isEmpty { Divider() }
+            Button("No Group") { model.move(codes: [code.id], to: nil) }
+                .disabled(code.groupID == nil)
+            Button("New Group…") { model.newGroupFromSidebar(with: code.id) }
         }
     }
 }

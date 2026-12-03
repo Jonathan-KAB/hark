@@ -33,9 +33,11 @@ struct DocumentHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 Image(systemName: document.kind == .transcript ? "waveform" : "doc.text")
+                    .font(.title3)
                     .foregroundStyle(.secondary)
+                    .frame(width: 20)
                 Text(document.name)
                     .font(.title3.weight(.semibold))
                     .lineLimit(1)
@@ -318,6 +320,7 @@ struct PassageRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             QuotationMargin(quotes: quotes)
+                .padding(.top, firstLineInset)
                 .frame(width: 160, alignment: .leading)
         }
         .padding(.vertical, 7)
@@ -351,8 +354,12 @@ struct PassageRow: View {
         }
         .font(.caption.monospacedDigit())
         .frame(width: 56, alignment: .trailing)
-        .padding(.top, 3)
+        .padding(.top, firstLineInset)
     }
+
+    /// Caption-sized text sits this far down to share a baseline with body text;
+    /// none when the passage starts with its (caption-sized) speaker label.
+    private var firstLineInset: CGFloat { segment.speaker.isEmpty ? 3 : 0 }
 
     /// The passage text with each coded range tinted in its first code's colour.
     private func highlighted(_ quotes: [Quotation]) -> AttributedString {
@@ -413,9 +420,7 @@ struct QuotationMargin: View {
                 .help("“\(q.text)”" + (q.comment.isEmpty ? "" : "\n\n\(q.comment)"))
             }
         }
-        .padding(.leading, 10)
         .frame(minHeight: 16, alignment: .top)
-        .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 1) }
     }
 }
 

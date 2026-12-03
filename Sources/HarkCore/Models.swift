@@ -59,14 +59,17 @@ public struct Code: Identifiable, Hashable, Codable, Sendable {
     public var colorIndex: Int
     /// What the code means, so it's applied consistently (the codebook entry).
     public var definition: String = ""
+    /// The code group (category) this code belongs to, if any.
+    public var groupID: UUID?
 
-    public init(name: String, colorIndex: Int, definition: String = "") {
+    public init(name: String, colorIndex: Int, definition: String = "", groupID: UUID? = nil) {
         self.name = name
         self.colorIndex = colorIndex
         self.definition = definition
+        self.groupID = groupID
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, colorIndex, definition }
+    private enum CodingKeys: String, CodingKey { case id, name, colorIndex, definition, groupID }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -74,6 +77,30 @@ public struct Code: Identifiable, Hashable, Codable, Sendable {
         name = try c.decode(String.self, forKey: .name)
         colorIndex = try c.decodeIfPresent(Int.self, forKey: .colorIndex) ?? 0
         definition = try c.decodeIfPresent(String.self, forKey: .definition) ?? ""
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+    }
+}
+
+/// A category of codes, e.g. "Emotions" holding "Overwhelmed" and "Relief".
+/// Each code belongs to at most one group.
+public struct CodeGroup: Identifiable, Hashable, Codable, Sendable {
+    public var id = UUID()
+    public var name: String
+    /// What the group is about: a theme description for the write-up.
+    public var memo: String = ""
+
+    public init(name: String, memo: String = "") {
+        self.name = name
+        self.memo = memo
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, memo }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decode(String.self, forKey: .name)
+        memo = try c.decodeIfPresent(String.self, forKey: .memo) ?? ""
     }
 }
 
@@ -146,15 +173,17 @@ public struct ProjectFile: Codable {
     public var version = 2
     public var documents: [Document]
     public var codes: [Code]
+    public var groups: [CodeGroup] = []
     public var quotations: [Quotation]
     public var localeID: String
     /// The research question, used to steer AI code suggestions.
     public var researchQuestion: String = ""
 
-    public init(documents: [Document], codes: [Code], quotations: [Quotation],
+    public init(documents: [Document], codes: [Code], groups: [CodeGroup] = [], quotations: [Quotation],
                 localeID: String, researchQuestion: String) {
         self.documents = documents
         self.codes = codes
+        self.groups = groups
         self.quotations = quotations
         self.localeID = localeID
         self.researchQuestion = researchQuestion
@@ -188,13 +217,17 @@ public struct ProjectFile: Codable {
                            localeID: v1.localeID, researchQuestion: "")
     }
 
-    private enum CodingKeys: String, CodingKey { case version, documents, codes, quotations, localeID, researchQuestion }
+    private enum CodingKeys: String, CodingKey { case version, documents, codes, groups, quotations, localeID, researchQuestion }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 2
         documents = try c.decode([Document].self, forKey: .documents)
         codes = try c.decodeIfPresent([Code].self, forKey: .codes) ?? []
+        groups = try c.decodeIfPresent([CodeGroup].self, forKey: .groups) ?? []
+        // A code pointing at a group that isn't there is treated as ungrouped.
+        let ids = Set(groups.map(\.id))
+        for i in codes.indices where codes[i].groupID.map({ !ids.contains($0) }) ?? false { codes[i].groupID = nil }
         quotations = try c.decodeIfPresent([Quotation].self, forKey: .quotations) ?? []
         localeID = try c.decodeIfPresent(String.self, forKey: .localeID) ?? "en-US"
         researchQuestion = try c.decodeIfPresent(String.self, forKey: .researchQuestion) ?? ""

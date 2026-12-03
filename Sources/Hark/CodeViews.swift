@@ -42,19 +42,6 @@ struct CodeReportView: View {
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .toolbar {
-            ToolbarItem {
-                Menu {
-                    Button("Report for “\(code.name)” (Word)…") { model.exportReport(codes: [code.id]) }
-                    Button("Quotations (CSV)…") { model.exportQuotationsCSV(code: code.id) }
-                } label: {
-                    ToolbarIcon("Export", symbol: "square.and.arrow.up")
-                }
-                .menuIndicator(.hidden)
-                .disabled(quotes.isEmpty)
-                .help("Export this code's quotations")
-            }
-        }
     }
 
     private func sorted(_ qs: [Quotation], in doc: Document) -> [Quotation] {
@@ -63,15 +50,30 @@ struct CodeReportView: View {
     }
 
     private func header(_ count: Int, docs: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Circle().fill(code.color).frame(width: 14, height: 14)
-            Text(code.name).font(.largeTitle.weight(.semibold))
-            Button { model.beginRename(.code(code.id)) } label: { Image(systemName: "pencil") }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 10) {
+                Circle().fill(code.color).frame(width: 14, height: 14)
+                Text(code.name).font(.largeTitle.weight(.semibold)).lineLimit(1)
+                Button { model.beginRename(.code(code.id)) } label: { Image(systemName: "pencil") }
+                    .buttonStyle(.borderless)
+                    .help("Rename")
+                Spacer()
+            }
+            HStack(spacing: 6) {
+                Text("\(count) quotation\(count == 1 ? "" : "s") · \(docs) of \(model.documents.count) document\(model.documents.count == 1 ? "" : "s")")
+                    .foregroundStyle(.secondary)
+                Text("·").foregroundStyle(.tertiary)
+                Menu {
+                    GroupMenuItems(code: code)
+                } label: {
+                    Label(code.groupID.flatMap(model.group)?.name ?? "No group", systemImage: "folder")
+                }
+                .menuStyle(.button)
                 .buttonStyle(.borderless)
-                .help("Rename")
-            Spacer()
-            Text("\(count) quotation\(count == 1 ? "" : "s") · \(docs) of \(model.documents.count) document\(model.documents.count == 1 ? "" : "s")")
-                .foregroundStyle(.secondary)
+                .fixedSize()
+                .help("The group (category) this code is filed under")
+            }
+            .font(.callout)
         }
     }
 
@@ -88,18 +90,23 @@ struct CodeReportView: View {
 
     private func distribution(_ byDoc: [(Document, [Quotation])]) -> some View {
         let maxCount = byDoc.map(\.1.count).max() ?? 1
-        return VStack(alignment: .leading, spacing: 4) {
+        return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
             ForEach(byDoc, id: \.0.id) { doc, qs in
-                HStack(spacing: 8) {
-                    Text(doc.name).font(.caption).lineLimit(1).frame(width: 160, alignment: .trailing)
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(code.color.opacity(0.7))
-                        .frame(width: max(4, 240 * CGFloat(qs.count) / CGFloat(maxCount)), height: 10)
-                    Text("\(qs.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                GridRow {
+                    Text(doc.name).font(.callout).lineLimit(1).frame(maxWidth: 200, alignment: .leading)
+                    GeometryReader { geo in
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(code.color.opacity(0.7))
+                            .frame(width: max(4, geo.size.width * CGFloat(qs.count) / CGFloat(maxCount)))
+                    }
+                    .frame(height: 10)
+                    Text("\(qs.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        .gridColumnAlignment(.trailing)
                 }
             }
         }
         .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
     }
 }
@@ -228,75 +235,195 @@ struct OverviewView: View {
                 }
             }
             .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .toolbar {
-            ToolbarItem {
-                Menu {
-                    Button("All Codes Report (Word)…") { model.exportReport(codes: model.codes.map(\.id)) }
-                    Button("All Quotations (CSV)…") { model.exportQuotationsCSV() }
-                    Button("Codebook (CSV)…") { model.exportCodebookCSV() }
-                    Button("Code-Document Table (CSV)…") { model.exportMatrixCSV() }
-                } label: {
-                    ToolbarIcon("Export", symbol: "square.and.arrow.up")
-                }
-                .menuIndicator(.hidden)
-                .disabled(model.codes.isEmpty)
-                .help("Export reports for your write-up")
-            }
+            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
     }
 
-    /// Codebook rows × document columns, cells shaded by count.
+    /// Codebook rows × document columns, cells shaded by count. Groups get a subtotal row
+    /// (quotations with any of the group's codes) above their codes.
     private var matrix: some View {
         let docs = model.documents
         let maxCell = max(1, model.codes.flatMap { c in docs.map { model.count(of: c, in: $0.id) } }.max() ?? 1)
+        let sections: [(group: CodeGroup?, codes: [Code])] =
+            model.groups.map { ($0, model.codes(inGroup: $0.id)) } + [(nil, model.codes(inGroup: nil))]
         return VStack(alignment: .leading, spacing: 8) {
             Text("Codes by document").font(.headline)
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 4, verticalSpacing: 4) {
                     GridRow {
-                        Text("Code").font(.caption.weight(.semibold)).frame(width: 220, alignment: .leading)
+                        Text("Code").font(.caption.weight(.semibold)).frame(width: 240, alignment: .leading)
                         ForEach(docs) { d in
                             Text(d.name)
                                 .font(.caption)
                                 .lineLimit(2)
-                                .frame(width: 76)
                                 .multilineTextAlignment(.center)
+                                .frame(width: 76)
                                 .help(d.name)
                         }
                         Text("Total").font(.caption.weight(.semibold)).frame(width: 50)
                     }
                     Divider().gridCellUnsizedAxes(.horizontal)
-                    ForEach(model.codes) { c in
-                        GridRow {
-                            Button { model.selection = .code(c.id) } label: {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    HStack(spacing: 6) {
-                                        Circle().fill(c.color).frame(width: 9, height: 9)
-                                        Text(c.name).lineLimit(1)
-                                    }
-                                    if !c.definition.isEmpty {
-                                        Text(c.definition).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                    }
+                    ForEach(sections, id: \.group?.id) { section in
+                        if let g = section.group {
+                            GridRow {
+                                Button { model.selection = .group(g.id) } label: {
+                                    Label(g.name, systemImage: "folder")
+                                        .font(.callout.weight(.semibold))
+                                        .lineLimit(1)
+                                        .frame(width: 240, alignment: .leading)
+                                        .contentShape(Rectangle())
                                 }
-                                .frame(width: 220, alignment: .leading)
+                                .buttonStyle(.plain)
+                                ForEach(docs) { d in
+                                    let n = model.count(ofGroup: g.id, in: d.id)
+                                    Text(n == 0 ? "" : "\(n)")
+                                        .font(.callout.monospacedDigit().weight(.semibold))
+                                        .frame(width: 76, height: 26)
+                                        .background(Color.primary.opacity(n == 0 ? 0.03 : 0.07), in: RoundedRectangle(cornerRadius: 4))
+                                }
+                                Text("\(model.count(ofGroup: g.id))")
+                                    .font(.callout.monospacedDigit().weight(.semibold)).frame(width: 50)
                             }
-                            .buttonStyle(.plain)
-                            ForEach(docs) { d in
-                                let n = model.count(of: c, in: d.id)
-                                Text(n == 0 ? "" : "\(n)")
-                                    .font(.callout.monospacedDigit())
-                                    .frame(width: 76, height: 26)
-                                    .background(c.color.opacity(n == 0 ? 0.04 : 0.12 + 0.5 * Double(n) / Double(maxCell)),
-                                                in: RoundedRectangle(cornerRadius: 4))
+                            .padding(.top, 6)
+                        } else if !model.groups.isEmpty && !section.codes.isEmpty {
+                            GridRow {
+                                Text("Not in a group").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+                                    .frame(width: 240, alignment: .leading)
                             }
-                            Text("\(model.count(of: c))").font(.callout.monospacedDigit().weight(.medium)).frame(width: 50)
+                            .padding(.top, 6)
+                        }
+                        ForEach(section.codes) { c in
+                            GridRow {
+                                Button { model.selection = .code(c.id) } label: {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        HStack(spacing: 6) {
+                                            Circle().fill(c.color).frame(width: 9, height: 9)
+                                            Text(c.name).lineLimit(1)
+                                        }
+                                        if !c.definition.isEmpty {
+                                            Text(c.definition).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                                .padding(.leading, 15)
+                                        }
+                                    }
+                                    .padding(.leading, section.group == nil ? 0 : 18)
+                                    .frame(width: 240, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                ForEach(docs) { d in
+                                    let n = model.count(of: c, in: d.id)
+                                    Text(n == 0 ? "" : "\(n)")
+                                        .font(.callout.monospacedDigit())
+                                        .frame(width: 76, height: 26)
+                                        .background(c.color.opacity(n == 0 ? 0.04 : 0.12 + 0.5 * Double(n) / Double(maxCell)),
+                                                    in: RoundedRectangle(cornerRadius: 4))
+                                }
+                                Text("\(model.count(of: c))").font(.callout.monospacedDigit()).frame(width: 50)
+                            }
                         }
                     }
                 }
                 .padding(.bottom, 6)
             }
         }
+    }
+}
+
+/// A group (category) of codes: its description, its codes, and every quotation under it.
+struct GroupReportView: View {
+    @Environment(ProjectModel.self) private var model
+    let group: CodeGroup
+
+    var body: some View {
+        let members = model.codes(inGroup: group.id)
+        let total = model.count(ofGroup: group.id)
+        let docs = Set(model.quotations(inGroup: group.id).map(\.documentID)).count
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center, spacing: 10) {
+                        Image(systemName: "folder").font(.title).foregroundStyle(.secondary)
+                        Text(group.name).font(.largeTitle.weight(.semibold)).lineLimit(1)
+                        Button { model.beginRename(.group(group.id)) } label: { Image(systemName: "pencil") }
+                            .buttonStyle(.borderless)
+                            .help("Rename")
+                        Spacer()
+                    }
+                    Text("Code group · \(members.count) code\(members.count == 1 ? "" : "s") · \(total) quotation\(total == 1 ? "" : "s") · \(docs) of \(model.documents.count) document\(model.documents.count == 1 ? "" : "s")")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Description").font(.callout.weight(.medium))
+                    TextField("What ties these codes together? This becomes the theme's description in your report.",
+                              text: Binding(get: { group.memo }, set: { model.setGroupMemo($0, for: group.id) }),
+                              axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(2...6)
+                }
+
+                if members.isEmpty {
+                    ContentUnavailableView("No codes in this group yet", systemImage: "folder",
+                                           description: Text("Drag codes onto “\(group.name)” in the sidebar, or right-click a code and choose Group."))
+                } else {
+                    codeTable(members)
+                    ForEach(members) { c in
+                        let qs = model.quotations(withCode: c.id)
+                        if !qs.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 8) {
+                                    Circle().fill(c.color).frame(width: 10, height: 10)
+                                    Text(c.name).font(.headline)
+                                    Text("\(qs.count)").foregroundStyle(.secondary)
+                                }
+                                ForEach(qs) { q in QuoteCard(quote: q, code: c) }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func codeTable(_ members: [Code]) -> some View {
+        let maxCount = max(1, members.map { model.count(of: $0) }.max() ?? 1)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(members) { c in
+                let n = model.count(of: c)
+                Button { model.selection = .code(c.id) } label: {
+                    HStack(spacing: 10) {
+                        Circle().fill(c.color).frame(width: 9, height: 9)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(c.name)
+                            if !c.definition.isEmpty {
+                                Text(c.definition).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(c.color.opacity(n == 0 ? 0 : 0.7))
+                            .frame(width: 160 * CGFloat(n) / CGFloat(maxCount), height: 8)
+                            .frame(width: 160, alignment: .leading)
+                        Text("\(n)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                            .frame(width: 30, alignment: .trailing)
+                    }
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Remove from “\(group.name)”") { model.move(codes: [c.id], to: nil) }
+                }
+                if c.id != members.last?.id { Divider().padding(.leading, 31) }
+            }
+        }
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
     }
 }

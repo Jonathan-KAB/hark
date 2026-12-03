@@ -11,8 +11,9 @@ It works for a thesis with 20 interviews, and it works for tidying up the transc
 1. **Bring material in.** Drop in audio or video files and they're transcribed one after another. Word (.docx), PDF, RTF and text files are split into paragraphs, and lines like `Interviewer: …` become speakers. You can also record a meeting live with ⌘R.
 2. **Read and fix.** Click a passage to select it. The recording jumps to that point, and you can edit the text right there. The inspector holds the speaker, timings and a note. You can split, merge, insert and delete passages, and ⌘Z undoes anything.
 3. **Code.** Highlight words → **⌘K** → type a code name → **Return**. If the code doesn't exist yet, it's created. Your most recent codes appear as one-click chips while you have text selected. Coded text is tinted, and a margin lists the codes on each passage.
-4. **See the themes.** Click a code in the sidebar to get its report: every quotation from every document, how many come from each document, a place to write the code's definition, and *Show in Context* links back to the source. The Overview shows your codebook and a code-by-document table.
-5. **Write up.** Export a Word report with every quotation and its source (`Interview 3, 12:04, Participant 2` or `Policy.pdf, p. 4`), ready for an appendix. You can also export CSVs of quotations, the codebook and the code-document table, plus transcripts as text, subtitles (SRT/VTT) or JSON.
+4. **Group codes into themes.** Choose **+ → New Group** in the sidebar, then drag codes onto it (or right-click a code → *Group*). A group's page has a description for the theme, its codes with counts, and every quotation under it. In the ⌘K picker you can choose which group new codes go into.
+5. **See the themes.** Click a code in the sidebar to get its report: every quotation from every document, how many come from each document, a place to write the code's definition, and *Show in Context* links back to the source. The Overview shows your codebook and a code-by-document table, with a subtotal for each group.
+6. **Write up.** Export a Word report (organised by group) with every quotation and its source (`Interview 3, 12:04, Participant 2` or `Policy.pdf, p. 4`), ready for an appendix. You can also export CSVs of quotations, the codebook and the code-document table, plus transcripts as text, subtitles (SRT/VTT) or JSON.
 
 ## Help that stays on your Mac
 
@@ -42,7 +43,7 @@ open dist/Hark.app
 
 To install, copy `dist/Hark.app` into `/Applications`. The app is ad-hoc signed, so the first time you open it, right-click it and choose **Open**.
 
-Run the tests with `./scripts/test.sh`. It generates sample Word, PDF and audio files, then runs real workflows headlessly: importing, highlight-to-code, editing with quotations attached, split and merge, auto-coding, save and reload, migration from old projects, and transcription.
+Run the tests with `./scripts/test.sh`. `./scripts/snapshot.sh` renders the main screens to PNGs in `snapshots/`, which helps when checking layout changes. It generates sample Word, PDF and audio files, then runs real workflows headlessly: importing, highlight-to-code, editing with quotations attached, split and merge, auto-coding, save and reload, migration from old projects, and transcription.
 
 ## Command line
 
@@ -79,12 +80,13 @@ Sources/
   Hark/       SwiftUI app: project model, document editor, code reports, overview
   hark-cli/   command-line tool
 Tests/harness/  headless workflow tests (run with scripts/test.sh)
-scripts/      build-app.sh, test.sh, make-icon.swift
+Tests/snapshot/ renders screens to PNGs (run with scripts/snapshot.sh)
+scripts/      build-app.sh, test.sh, snapshot.sh, make-icon.swift
 ```
 
 ## Roadmap ideas
 
-- Code groups / hierarchical codes, and code co-occurrence
+- Code co-occurrence, and codes in more than one group
 - Quotations that span several passages
 - Automatic speaker detection (diarization)
 - Word-level timings, so splits follow the exact word

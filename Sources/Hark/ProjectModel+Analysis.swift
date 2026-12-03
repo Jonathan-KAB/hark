@@ -170,8 +170,8 @@ extension ProjectModel {
     }
 
     /// A Word report: for each code, its definition and every quotation with its source.
-    func exportReport(codes codeIDs: [UUID]) {
-        let title = codeIDs.count == 1 ? (code(codeIDs[0])?.name ?? "Code") : "\(projectName) – Codes"
+    func exportReport(codes codeIDs: [UUID], title customTitle: String? = nil) {
+        let title = customTitle ?? (codeIDs.count == 1 ? (code(codeIDs[0])?.name ?? "Code") : "\(projectName) – Codes")
         guard let url = savePanel("\(title).docx", UTType(filenameExtension: "docx") ?? .data) else { return }
 
         let doc = NSMutableAttributedString()
@@ -193,8 +193,20 @@ extension ProjectModel {
             body, color: grey, spacing: 14)
         if !researchQuestion.isEmpty { add("Research question: \(researchQuestion)", italic, spacing: 14) }
 
-        for id in codeIDs {
-            guard let c = code(id) else { continue }
+        // Codes in codebook order, under a heading for each group.
+        let wanted = Set(codeIDs)
+        var lastGroup: UUID?? = .none
+        for c in codesInBookOrder where wanted.contains(c.id) {
+            let id = c.id
+            if wanted.count > 1, lastGroup != .some(c.groupID) {
+                lastGroup = .some(c.groupID)
+                if let g = c.groupID.flatMap(group) {
+                    add(g.name.uppercased(), .boldSystemFont(ofSize: 13), color: grey, spacing: g.memo.isEmpty ? 10 : 2)
+                    if !g.memo.isEmpty { add(g.memo, italic, color: grey, spacing: 10) }
+                } else if !groups.isEmpty {
+                    add("UNGROUPED CODES", .boldSystemFont(ofSize: 13), color: grey, spacing: 10)
+                }
+            }
             let qs = sortedForReport(quotations(withCode: id))
             let docsWith = Set(qs.map(\.documentID)).count
             add(c.name, .boldSystemFont(ofSize: 15), spacing: 2)
@@ -218,10 +230,18 @@ extension ProjectModel {
         }
     }
 
-    func exportQuotationsCSV(code codeID: UUID? = nil) {
-        let name = codeID.flatMap(code)?.name ?? "\(projectName) – Quotations"
+    func groupNames(for q: Quotation) -> [String] {
+        var seen: [String] = []
+        for id in q.codeIDs {
+            if let g = code(id)?.groupID.flatMap(group), !seen.contains(g.name) { seen.append(g.name) }
+        }
+        return seen
+    }
+
+    func exportQuotationsCSV(code codeID: UUID? = nil, group groupID: UUID? = nil) {
+        let name = codeID.flatMap(code)?.name ?? groupID.flatMap(group)?.name ?? "\(projectName) – Quotations"
         guard let url = savePanel("\(name).csv", .commaSeparatedText) else { return }
-        let qs = sortedForReport(codeID.map(quotations(withCode:)) ?? quotations)
+        let qs = sortedForReport(codeID.map(quotations(withCode:)) ?? groupID.map(quotations(inGroup:)) ?? quotations)
         let rows = qs.map { q -> [String] in
             let seg = segment(q.segmentID)
             let doc = document(q.documentID)
@@ -230,24 +250,27 @@ extension ProjectModel {
                     seg?.page.map(String.init) ?? "",
                     seg?.speaker ?? "",
                     q.codeIDs.compactMap { code($0)?.name }.joined(separator: "; "),
+                    groupNames(for: q).joined(separator: "; "),
                     q.text, q.comment]
         }
-        write(Exporter.csv(header: ["document", "time", "page", "speaker", "codes", "quotation", "comment"], rows: rows), to: url)
+        write(Exporter.csv(header: ["document", "time", "page", "speaker", "codes", "groups", "quotation", "comment"], rows: rows), to: url)
     }
 
     func exportCodebookCSV() {
         guard let url = savePanel("\(projectName) – Codebook.csv", .commaSeparatedText) else { return }
-        let rows = codes.map { c in
-            [c.name, c.definition, String(count(of: c)),
+        let rows = codesInBookOrder.map { c in
+            [c.groupID.flatMap(group)?.name ?? "", c.name, c.definition, String(count(of: c)),
              String(Set(quotations(withCode: c.id).map(\.documentID)).count)]
         }
-        write(Exporter.csv(header: ["code", "definition", "quotations", "documents"], rows: rows), to: url)
+        write(Exporter.csv(header: ["group", "code", "definition", "quotations", "documents"], rows: rows), to: url)
     }
 
     /// Code × document table of quotation counts.
     func exportMatrixCSV() {
         guard let url = savePanel("\(projectName) – Code-Document Table.csv", .commaSeparatedText) else { return }
-        let rows = codes.map { c in [c.name] + documents.map { String(count(of: c, in: $0.id)) } + [String(count(of: c))] }
-        write(Exporter.csv(header: ["code"] + documents.map(\.name) + ["total"], rows: rows), to: url)
+        let rows = codesInBookOrder.map { c in
+            [c.groupID.flatMap(group)?.name ?? "", c.name] + documents.map { String(count(of: c, in: $0.id)) } + [String(count(of: c))]
+        }
+        write(Exporter.csv(header: ["group", "code"] + documents.map(\.name) + ["total"], rows: rows), to: url)
     }
 }

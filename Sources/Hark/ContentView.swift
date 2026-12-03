@@ -36,16 +36,6 @@ struct ContentView: View {
             return true
         }
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Picker("Language", selection: $model.localeID) {
-                    ForEach(model.locales, id: \.identifier) { locale in
-                        Text(Engine.displayName(locale)).tag(locale.identifier)
-                    }
-                }
-                .frame(width: 190)
-                .disabled(model.transcribingID != nil || model.isRecording || model.locales.isEmpty)
-                .help("Language for transcribing new recordings")
-            }
             ToolbarItemGroup(placement: .primaryAction) {
                 Button { model.showImportPanel() } label: {
                     ToolbarIcon("Import", symbol: "plus")
@@ -60,28 +50,37 @@ struct ContentView: View {
                 .disabled(!model.isRecording && model.transcribingID != nil)
                 .help("Record and transcribe a meeting from the microphone (⌘R)")
 
+                Menu {
+                    Picker("Transcription Language", selection: $model.localeID) {
+                        ForEach(model.locales, id: \.identifier) { locale in
+                            Text(Engine.displayName(locale)).tag(locale.identifier)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    ToolbarIcon("Language", symbol: "globe")
+                }
+                .menuIndicator(.hidden)
+                .disabled(model.transcribingID != nil || model.isRecording || model.locales.isEmpty)
+                .help("Transcription language: \(model.locales.first { $0.identifier == model.localeID }.map(Engine.displayName) ?? model.localeID)")
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
                 if model.currentDocument != nil {
                     Button { model.openCodePicker() } label: {
                         ToolbarIcon("Code", symbol: "tag")
                     }
                     .disabled(model.selectedSegmentID == nil)
                     .help("Code the selected text or passage (⌘K)")
+                }
 
-                    Menu {
-                        ForEach(Exporter.Format.allCases) { f in
-                            if !(f.needsTiming && model.currentDocument?.kind != .transcript) {
-                                Button(f.label) { model.exportDocument(f) }
-                            }
-                        }
-                        Divider()
-                        Button("Copy as Text") { model.copyDocument() }
-                    } label: {
-                        ToolbarIcon("Export", symbol: "square.and.arrow.up")
-                    }
-                    .menuIndicator(.hidden)
-                    .disabled(model.currentDocument?.segments.isEmpty ?? true)
-                    .help("Export this document")
+                Menu { ExportMenuItems() } label: {
+                    ToolbarIcon("Export", symbol: "square.and.arrow.up")
+                }
+                .menuIndicator(.hidden)
+                .disabled(model.documents.isEmpty)
+                .help("Export this document, code or the whole project")
 
+                if model.currentDocument != nil {
                     Button { model.showInspector.toggle() } label: {
                         ToolbarIcon("Inspector", symbol: "sidebar.right")
                     }
@@ -122,6 +121,8 @@ struct ContentView: View {
             }
         case .code(let id):
             if let code = model.code(id) { CodeReportView(code: code) } else { WelcomeView() }
+        case .group(let id):
+            if let group = model.group(id) { GroupReportView(group: group) } else { WelcomeView() }
         case .overview:
             if model.documents.isEmpty { WelcomeView() } else { OverviewView() }
         case nil:
@@ -133,6 +134,7 @@ struct ContentView: View {
         switch model.renameTarget {
         case .code: "Rename Code"
         case .document: "Rename Document"
+        case .group: "Rename Group"
         case nil: ""
         }
     }
@@ -170,12 +172,13 @@ struct WelcomeView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Then: highlight words → ⌘K → type a code → Return. Click a code in the sidebar to see every quotation for it.")
+            VStack(spacing: 4) {
+                Text("Then highlight words, press ⌘K, type a code and press Return.")
                 Text("Drag files anywhere into this window to import them.")
             }
             .font(.callout)
             .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -197,8 +200,11 @@ private struct StartCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: symbol).font(.title2).foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 26, height: 26, alignment: .leading)
                 Text(title).font(.headline)
                 Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -209,5 +215,47 @@ private struct StartCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The Export menu's items depend on what's open: a document, a code, a group or the project.
+struct ExportMenuItems: View {
+    @Environment(ProjectModel.self) private var model
+
+    var body: some View {
+        if let doc = model.currentDocument {
+            Section("This Document") {
+                ForEach(Exporter.Format.allCases) { f in
+                    if !(f.needsTiming && doc.kind != .transcript) {
+                        Button(f.label) { model.exportDocument(f) }
+                    }
+                }
+                Button("Copy as Text") { model.copyDocument() }
+            }
+            .disabled(doc.segments.isEmpty)
+        }
+        if case .code(let id) = model.selection, let code = model.code(id) {
+            Section("This Code") {
+                Button("Report for “\(code.name)” (Word)…") { model.exportReport(codes: [id]) }
+                Button("Quotations (CSV)…") { model.exportQuotationsCSV(code: id) }
+            }
+            .disabled(model.count(of: code) == 0)
+        }
+        if case .group(let id) = model.selection, let group = model.group(id) {
+            Section("This Group") {
+                Button("Report for “\(group.name)” (Word)…") {
+                    model.exportReport(codes: model.codes(inGroup: id).map(\.id), title: group.name)
+                }
+                Button("Quotations (CSV)…") { model.exportQuotationsCSV(group: id) }
+            }
+            .disabled(model.count(ofGroup: id) == 0)
+        }
+        Section("Whole Project") {
+            Button("All Codes Report (Word)…") { model.exportReport(codes: model.codes.map(\.id)) }
+            Button("All Quotations (CSV)…") { model.exportQuotationsCSV() }
+            Button("Codebook (CSV)…") { model.exportCodebookCSV() }
+            Button("Code-Document Table (CSV)…") { model.exportMatrixCSV() }
+        }
+        .disabled(model.codes.isEmpty)
     }
 }
