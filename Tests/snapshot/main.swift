@@ -32,9 +32,35 @@ import SwiftUI
                           styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
     window.toolbarStyle = .unified
-    window.contentView = NSHostingView(rootView: ContentView().environment(m))
+    let host = NSHostingView(rootView: ContentView().environment(m))
+    host.sizingOptions = [.minSize]   // like the app's .contentMinSize window
+    window.contentView = host
     window.setFrameOrigin(NSPoint(x: -4000, y: 0))
     window.orderFrontRegardless()
+
+    if let audio = ProcessInfo.processInfo.environment["HARK_AUDIO"] {
+        print("before import hosting frame:", host.frame)
+        // A long recording, in a window the size of a laptop screen with the inspector open.
+        window.setContentSize(NSSize(width: 970, height: 572))
+        m.importFiles([URL(fileURLWithPath: audio)])
+        try? await Task.sleep(for: .seconds(4))
+        await render(window, "t1-transcribing", out)
+        for _ in 0..<900 where m.transcribingID != nil || !m.queue.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        print("segments:", m.documents.last?.segments.count ?? 0, "media:", m.hasMedia, "duration:", m.duration)
+        await render(window, "t2-done", out)
+        await part(Sidebar(), m, "t3-sidebar", out, width: 220, height: 500)
+        let fresh = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 970, height: 572),
+                             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        let fh = NSHostingView(rootView: ContentView().environment(m)); fh.sizingOptions = [.minSize]
+        fresh.contentView = fh
+        fresh.setFrameOrigin(NSPoint(x: -4000, y: 2000)); fresh.orderFrontRegardless()
+        await render(fresh, "t4-fresh", out)
+        m.togglePlay()
+        try? await Task.sleep(for: .seconds(2))
+        print("playback: playing", m.isPlaying, "time", String(format: "%.1f", m.currentTime), "active passage", m.activeSegmentID != nil)
+        m.togglePlay()
+        exit(0)
+    }
 
     m.selection = .overview
     await render(window, "1-welcome", out)

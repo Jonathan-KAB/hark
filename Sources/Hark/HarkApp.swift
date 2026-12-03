@@ -11,10 +11,12 @@ struct HarkApp: App {
         Window("Hark", id: "main") {
             ContentView()
                 .environment(model)
-                .frame(minWidth: 900, minHeight: 520)
                 .task { await model.loadLocales() }
         }
         .defaultSize(width: 1280, height: 800)
+        // Resizable above the minimum, rather than following the content's size: a long
+        // transcript would otherwise ask for a window taller than the screen.
+        .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Project") { model.newProject() }

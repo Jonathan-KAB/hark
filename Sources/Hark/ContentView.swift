@@ -11,14 +11,18 @@ struct ContentView: View {
 
         NavigationSplitView {
             Sidebar()
+                .pageSizing()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
         } detail: {
             VStack(spacing: 0) {
-                detail
+                detail.pageSizing()
                 Divider()
                 StatusBar()
             }
         }
+        // A fixed ideal size: a scroll view's ideal height is all of its content.
+        .frame(minWidth: 900, idealWidth: 1280, maxWidth: .infinity,
+               minHeight: 520, idealHeight: 800, maxHeight: .infinity)
         .onAppear { model.undoManager = undoManager }
         .onChange(of: undoManager) { _, new in model.undoManager = new }
         .onChange(of: model.selection) { model.selectionDidChange() }
@@ -112,9 +116,12 @@ struct ContentView: View {
         case .document(let id):
             if let doc = model.document(id) {
                 DocumentView(document: doc)
+                    .pageSizing()
                     .inspector(isPresented: Binding(get: { model.showInspector },
                                                     set: { model.showInspector = $0 })) {
-                        Inspector().inspectorColumnWidth(min: 260, ideal: 300, max: 400)
+                        Inspector()
+                            .pageSizing()
+                            .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
                     }
             } else {
                 WelcomeView()

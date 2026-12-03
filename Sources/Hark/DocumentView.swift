@@ -193,10 +193,12 @@ struct PassageList: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     let segments = model.visibleSegments
+                    let hasCodes = !model.quotations(inDocument: document.id).isEmpty
                     ForEach(Array(segments.enumerated()), id: \.element.id) { index, seg in
                         PassageRow(document: document, segment: seg, index: index,
                                    isActive: seg.id == model.activeSegmentID,
-                                   isSelected: seg.id == model.selectedSegmentID)
+                                   isSelected: seg.id == model.selectedSegmentID,
+                                   hasCodes: hasCodes)
                             .id(seg.id)
                     }
                     if model.recordingDocID == document.id, !model.volatileText.isEmpty {
@@ -220,7 +222,8 @@ struct PassageList: View {
                 .padding(.vertical, 12)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 50)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: 860, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
             .onAppear {
                 if let id = model.selectedSegmentID { proxy.scrollTo(id, anchor: .center) }
@@ -273,6 +276,7 @@ struct PassageRow: View {
     let index: Int
     let isActive: Bool
     let isSelected: Bool
+    var hasCodes = true
 
     var body: some View {
         let quotes = model.quotations(inSegment: segment.id)
@@ -319,9 +323,12 @@ struct PassageRow: View {
             .font(.body)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            QuotationMargin(quotes: quotes)
-                .padding(.top, firstLineInset)
-                .frame(width: 160, alignment: .leading)
+            // The code margin only takes room once the document has codes.
+            if hasCodes {
+                QuotationMargin(quotes: quotes)
+                    .padding(.top, firstLineInset)
+                    .frame(width: 140, alignment: .leading)
+            }
         }
         .padding(.vertical, 7)
         .padding(.horizontal, 6)

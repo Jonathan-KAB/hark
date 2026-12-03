@@ -14,7 +14,8 @@ extension Code {
     var nsColor: NSColor { Self.nsPalette[colorIndex % Self.nsPalette.count] }
 }
 
-/// Toolbar symbols vary a lot in their natural size, so draw each one in the same box.
+/// A toolbar button label. Symbols are sized by font, never stretched, so every icon
+/// keeps the same stroke weight; the fixed box keeps the buttons evenly spaced.
 struct ToolbarIcon: View {
     let title: String
     let symbol: String
@@ -29,12 +30,21 @@ struct ToolbarIcon: View {
             Text(title)
         } icon: {
             Image(systemName: symbol)
-                .resizable()
                 .symbolRenderingMode(.monochrome)
-                .fontWeight(.regular)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 17, height: 17)
+                .font(.system(size: 15, weight: .regular))
+                .imageScale(.medium)
+                .frame(width: 22, height: 22)
         }
+    }
+}
+
+extension View {
+    /// For a page that scrolls. A scroll view's ideal height is all of its content, and the
+    /// split view's columns size themselves from it: a long transcript then pushes the window
+    /// taller than the screen, clipping the header and player. A modest fixed ideal avoids that.
+    func pageSizing() -> some View {
+        frame(minWidth: 0, idealWidth: 600, maxWidth: .infinity,
+              minHeight: 0, idealHeight: 500, maxHeight: .infinity)
     }
 }
 
