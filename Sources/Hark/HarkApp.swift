@@ -25,6 +25,18 @@ struct HarkApp: App {
                 }
                 .keyboardShortcut("r")
             }
+            CommandMenu("Playback") {
+                Group {
+                    Button(model.isPlaying ? "Pause" : "Play") { model.togglePlay() }
+                        .keyboardShortcut("p")
+                    Button("Back 5 Seconds") { model.skip(-5) }
+                        .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                    Button("Forward 5 Seconds") { model.skip(5) }
+                        .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                }
+                .disabled(!model.hasMedia)
+            }
+            CommandGroup(replacing: .printItem) {}
             CommandGroup(after: .saveItem) {
                 Menu("Export Transcript") {
                     ForEach(Exporter.Format.allCases) { f in

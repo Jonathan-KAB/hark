@@ -7,7 +7,8 @@ Hark uses Apple's on-device speech engine (`SpeechAnalyzer` / `SpeechTranscriber
 ## Features
 
 - **Transcribe files.** Supports audio (mp3, m4a, wav, aiff, flac, …) and video (mp4, mov, …). Drag and drop, or press ⌘O.
-- **Live transcription from the microphone** (⌘R). In-progress words show up as you speak.
+- **Live transcription from the microphone** (⌘R). In-progress words show up as you speak, and the recording is kept for playback (you can save it as .m4a).
+- **Playback that follows the text.** A seek bar plays the audio, the current line is highlighted and stays in view, and clicking a timestamp jumps to that point. ⌘P plays or pauses; ⌥⌘← and ⌥⌘→ skip 5 seconds.
 - **Dozens of languages.** The model for a language downloads automatically the first time you use it.
 - **Timestamps** on every segment, plus **search** within the transcript.
 - **Export** as plain text, timestamped text, SRT or WebVTT subtitles, or JSON. You can also copy the whole transcript.
@@ -58,7 +59,6 @@ scripts/
 - Optional Whisper backend (whisper.cpp / WhisperKit) for older macOS versions and more languages
 - Speaker labels
 - Batch queue for many files
-- Click a segment to play audio from that point
 
 Contributions are welcome. Open an issue or a PR.
 

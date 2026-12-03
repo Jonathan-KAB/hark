@@ -135,6 +135,8 @@ public final class LiveTranscriber {
     private var continuation: AsyncStream<AnalyzerInput>.Continuation?
     private var resultsTask: Task<Void, Error>?
     private var converter: AVAudioConverter?
+    private var recording: AVAudioFile?
+    private var recordingURL: URL?
 
     public static func requestMicAccess() async -> Bool {
         await AVAudioApplication.requestRecordPermission()
@@ -167,23 +169,45 @@ public final class LiveTranscriber {
         let input = audioEngine.inputNode
         let inFormat = input.outputFormat(forBus: 0)
         converter = AVAudioConverter(from: inFormat, to: target)
+
+        // Keep a copy of the audio so the transcript can be played back afterwards.
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Hark-\(UUID().uuidString)")
+            .appendingPathExtension("m4a")
+        recording = try? AVAudioFile(
+            forWriting: url,
+            settings: [AVFormatIDKey: kAudioFormatMPEG4AAC,
+                       AVSampleRateKey: inFormat.sampleRate,
+                       AVNumberOfChannelsKey: inFormat.channelCount],
+            commonFormat: inFormat.commonFormat,
+            interleaved: inFormat.isInterleaved)
+        recordingURL = recording == nil ? nil : url
+
         input.installTap(onBus: 0, bufferSize: 4096, format: inFormat) { [weak self] buffer, _ in
-            guard let self, let out = self.convert(buffer, to: target) else { return }
+            guard let self else { return }
+            try? self.recording?.write(from: buffer)
+            guard let out = self.convert(buffer, to: target) else { return }
             continuation.yield(AnalyzerInput(buffer: out))
         }
         audioEngine.prepare()
         try audioEngine.start()
     }
 
-    public func stop() async {
+    /// Stops listening and returns the recorded audio file, if one was written.
+    @discardableResult
+    public func stop() async -> URL? {
         audioEngine.inputNode.removeTap(onBus: 0)
         audioEngine.stop()
+        recording = nil  // closes the file
+        let url = recordingURL
+        recordingURL = nil
         continuation?.finish()
         try? await analyzer?.finalizeAndFinishThroughEndOfInput()
         _ = try? await resultsTask?.value
         analyzer = nil
         continuation = nil
         resultsTask = nil
+        return url
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer, to format: AVAudioFormat) -> AVAudioPCMBuffer? {

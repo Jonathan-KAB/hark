@@ -14,6 +14,10 @@ struct ContentView: View {
             } else {
                 TranscriptView()
             }
+            if model.hasMedia {
+                Divider()
+                PlayerBar()
+            }
             Divider()
             StatusBar()
         }
@@ -37,21 +41,21 @@ struct ContentView: View {
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 Button { model.openFile() } label: {
-                    Label("Open", systemImage: "doc.badge.plus")
+                    ToolbarIcon("Open", symbol: "folder")
                 }
                 .disabled(model.isBusy)
                 .help("Transcribe an audio or video file (⌘O)")
 
                 Button { model.toggleRecording() } label: {
-                    Label(model.status == .recording ? "Stop" : "Record",
-                          systemImage: model.status == .recording ? "stop.circle.fill" : "mic.circle")
+                    ToolbarIcon(model.status == .recording ? "Stop" : "Record",
+                                symbol: model.status == .recording ? "stop.fill" : "mic")
+                        .foregroundStyle(model.status == .recording ? Color.red : Color.primary)
                 }
-                .tint(model.status == .recording ? .red : nil)
                 .disabled(model.isBusy && model.status != .recording)
                 .help("Live transcription from the microphone (⌘R)")
 
                 Button { model.copyAll() } label: {
-                    Label("Copy", systemImage: "doc.on.doc")
+                    ToolbarIcon("Copy", symbol: "doc.on.doc")
                 }
                 .disabled(model.segments.isEmpty)
                 .help("Copy transcript")
@@ -60,15 +64,45 @@ struct ContentView: View {
                     ForEach(Exporter.Format.allCases) { f in
                         Button(f.label) { model.export(f) }
                     }
+                    if model.recordingURL != nil {
+                        Divider()
+                        Button("Audio Recording (.m4a)…") { model.saveRecording() }
+                    }
                 } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
+                    ToolbarIcon("Export", symbol: "square.and.arrow.up")
                 }
+                .menuIndicator(.hidden)
                 .disabled(model.segments.isEmpty)
                 .help("Export as text, subtitles or JSON")
             }
         }
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search transcript")
         .navigationTitle(model.sourceName ?? "Hark")
+    }
+}
+
+/// Toolbar symbols vary a lot in their natural size, so draw each one in the same
+/// fixed box to keep them visually consistent.
+struct ToolbarIcon: View {
+    let title: String
+    let symbol: String
+
+    init(_ title: String, symbol: String) {
+        self.title = title
+        self.symbol = symbol
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .resizable()
+                .symbolRenderingMode(.monochrome)
+                .fontWeight(.regular)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 17, height: 17)
+        }
     }
 }
 
@@ -106,7 +140,10 @@ struct TranscriptView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(model.visibleSegments) { seg in
-                        SegmentRow(time: Exporter.clock(seg.start), text: seg.text)
+                        SegmentRow(time: Exporter.clock(seg.start),
+                                   text: seg.text,
+                                   isActive: seg.id == model.activeSegmentID,
+                                   onSeek: model.hasMedia ? { model.play(seg) } : nil)
                             .id(seg.id)
                     }
                     if !model.volatileText.isEmpty {
@@ -126,6 +163,11 @@ struct TranscriptView: View {
             }
             .onChange(of: model.segments.count) { scrollToEnd(proxy) }
             .onChange(of: model.volatileText) { scrollToEnd(proxy) }
+            .onChange(of: model.activeSegmentID) { _, id in
+                // Follow the playhead while playing, unless the user is searching.
+                guard let id, model.isPlaying, model.searchText.isEmpty else { return }
+                withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
+            }
         }
     }
 
@@ -139,19 +181,88 @@ struct TranscriptView: View {
 struct SegmentRow: View {
     let time: String
     let text: String
+    var isActive = false
+    var onSeek: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(time)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.tertiary)
-                .frame(width: 56, alignment: .trailing)
+            Group {
+                if let onSeek {
+                    Button(action: onSeek) {
+                        Text(time).foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Play from \(time)")
+                    .pointerStyle(.link)
+                } else {
+                    Text(time).foregroundStyle(.tertiary)
+                }
+            }
+            .font(.caption.monospacedDigit())
+            .frame(width: 56, alignment: .trailing)
+
             Text(text)
                 .font(.body)
                 .lineSpacing(3)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.vertical, 6)
+        .padding(.trailing, 10)
+        .background {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.accentColor.opacity(isActive ? 0.14 : 0))
+        }
+        .animation(.easeOut(duration: 0.15), value: isActive)
+    }
+}
+
+struct PlayerBar: View {
+    @Environment(TranscriptionModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button { model.skip(-5) } label: {
+                Image(systemName: "gobackward.5")
+            }
+            .help("Back 5 seconds (⌥⌘←)")
+
+            Button { model.togglePlay() } label: {
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                    .frame(width: 18)
+            }
+            .help(model.isPlaying ? "Pause (⌘P)" : "Play (⌘P)")
+
+            Button { model.skip(5) } label: {
+                Image(systemName: "goforward.5")
+            }
+            .help("Forward 5 seconds (⌥⌘→)")
+
+            Text(Exporter.clock(model.currentTime))
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 44, alignment: .trailing)
+
+            Slider(
+                value: Binding(get: { model.currentTime },
+                               set: { model.seek(to: $0, exact: false) }),
+                in: 0...max(model.duration, 0.1)
+            ) { editing in
+                model.isScrubbing = editing
+                if !editing { model.seek(to: model.currentTime) }
+            }
+            .controlSize(.small)
+            .disabled(model.duration <= 0)
+
+            Text(Exporter.clock(model.duration))
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 44, alignment: .leading)
+        }
+        .buttonStyle(.borderless)
+        .font(.system(size: 15))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 }
 
