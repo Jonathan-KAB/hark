@@ -1,27 +1,35 @@
 # Hark
 
-A small, open source audio transcription app for macOS. Drop in an audio or video file, or talk into your mic, and get a timestamped transcript. **Everything runs on your Mac.** No audio is uploaded, and you don't need an account or an API key.
+**Transcribe and code interviews on your Mac. Free, open source and private.**
 
-Hark uses Apple's on-device speech engine (`SpeechAnalyzer` / `SpeechTranscriber`, new in macOS 26), so there's no model to bundle and no third-party dependencies.
+Hark is a qualitative analysis app for people who find the big tools (ATLAS.ti, NVivo, MAXQDA) more than they need. Bring in interviews, meetings, Word documents and PDFs, highlight what matters, code it, and see every quotation for a theme across your whole project. Recordings are transcribed on your Mac, and nothing is uploaded. That makes it a lot easier to get past an ethics review.
 
-## Features
+It works for a thesis with 20 interviews, and it works for tidying up the transcript of a single client meeting.
 
-- **Transcribe files.** Supports audio (mp3, m4a, wav, aiff, flac, …) and video (mp4, mov, …). Drag and drop, or press ⌘O.
-- **Live transcription from the microphone** (⌘R). In-progress words show up as you speak, and the recording is kept for playback (you can save it as .m4a).
-- **Playback that follows the text.** A seek bar plays the audio, the current line is highlighted and stays in view, and clicking a timestamp jumps to that point. ⌘P plays or pauses; ⌥⌘← and ⌥⌘→ skip 5 seconds.
-- **Edit the transcript.** Click a line to select it, which also moves the audio there, then type to fix the words. In the inspector you can set the speaker, nudge the start and end times (or snap them to the playhead), and split, merge, insert or delete lines. Every change can be undone with ⌘Z.
-- **Qualitative coding.** Create colour-coded *codes* and apply them to lines. Applied codes show in a margin beside the text, and the Codes sidebar shows counts and filters the transcript to one code. Each line can also have a memo. Export the coded lines as CSV.
-- **Projects.** ⌘S saves a `.hark` file with the transcript, codes, memos and a link to the audio. Mic recordings are saved next to the project file.
-- **Dozens of languages.** The model for a language downloads automatically the first time you use it.
-- **Timestamps** on every segment, plus **search** within the transcript.
-- **Export** as plain text, timestamped text, SRT or WebVTT subtitles, JSON or CSV, with speakers included. Export and copy use the lines currently shown, so you can filter to one code or a search first.
-- **Command-line tool** (`hark-cli`) for scripting and batch jobs.
-- Fast: a 10-second clip transcribes in under a second on Apple silicon.
+## How it works
+
+1. **Bring material in.** Drop in audio or video files and they're transcribed one after another. Word (.docx), PDF, RTF and text files are split into paragraphs, and lines like `Interviewer: …` become speakers. You can also record a meeting live with ⌘R.
+2. **Read and fix.** Click a passage to select it. The recording jumps to that point, and you can edit the text right there. The inspector holds the speaker, timings and a note. You can split, merge, insert and delete passages, and ⌘Z undoes anything.
+3. **Code.** Highlight words → **⌘K** → type a code name → **Return**. If the code doesn't exist yet, it's created. Your most recent codes appear as one-click chips while you have text selected. Coded text is tinted, and a margin lists the codes on each passage.
+4. **See the themes.** Click a code in the sidebar to get its report: every quotation from every document, how many come from each document, a place to write the code's definition, and *Show in Context* links back to the source. The Overview shows your codebook and a code-by-document table.
+5. **Write up.** Export a Word report with every quotation and its source (`Interview 3, 12:04, Participant 2` or `Policy.pdf, p. 4`), ready for an appendix. You can also export CSVs of quotations, the codebook and the code-document table, plus transcripts as text, subtitles (SRT/VTT) or JSON.
+
+## Help that stays on your Mac
+
+- **Code all search matches:** search for a word, then code every sentence that contains it, across all documents.
+- **Similar passages:** in a code's report, find uncoded passages that *mean* something similar to what you've already coded. This uses on-device sentence embeddings and works on any Mac.
+- **Key terms:** the words that stand out in a document compared with the rest of the project.
+- **AI summaries and code suggestions:** uses Apple's on-device model, so it needs Apple Intelligence. Suggestions are always shown for review before anything is applied. Add your research question on the Overview page to focus them.
+
+## Projects
+
+⌘S saves a `.hark` project, a readable JSON file. After the first save, Hark saves automatically every 30 seconds. Recordings made in Hark go in a `<Project> Media` folder next to the project file, and media paths are stored relative to the project, so you can move the whole folder. Projects from Hark 0.1 open and are upgraded automatically.
 
 ## Requirements
 
-- macOS 26 or later
-- Xcode or the Command Line Tools (`xcode-select --install`), with Swift 6.2+
+- macOS 26 or later (transcription uses Apple's on-device `SpeechAnalyzer`)
+- To build: Xcode or the Command Line Tools (`xcode-select --install`), with Swift 6.2+
+- Optional: Apple Intelligence, for AI summaries and code suggestions
 
 ## Build and run
 
@@ -34,12 +42,15 @@ open dist/Hark.app
 
 To install, copy `dist/Hark.app` into `/Applications`. The app is ad-hoc signed, so the first time you open it, right-click it and choose **Open**.
 
+Run the tests with `./scripts/test.sh`. It generates sample Word, PDF and audio files, then runs real workflows headlessly: importing, highlight-to-code, editing with quotations attached, split and merge, auto-coding, save and reload, migration from old projects, and transcription.
+
 ## Command line
 
+`hark-cli` transcribes recordings, or converts documents into passages:
+
 ```bash
-dist/hark-cli interview.m4a                       # plain text to stdout
-dist/hark-cli talk.mp4 --format srt --out talk.srt
-dist/hark-cli lecture.mp3 --lang fr-FR --format json
+dist/hark-cli interview.m4a --format srt --out interview.srt
+dist/hark-cli transcript.docx --format csv
 dist/hark-cli --list-languages
 ```
 
@@ -49,35 +60,36 @@ Formats: `txt`, `timestamped`, `srt`, `vtt`, `json`, `csv`.
 
 | | |
 |---|---|
-| ⌘O / ⌘R | Open file or project / record from mic |
-| ⌘S / ⇧⌘S | Save project / Save As |
-| ⌘P | Play / pause |
-| ⌥⌘← / ⌥⌘→ | Skip back / forward 5 seconds |
-| ⌥⌘↑ / ⌥⌘↓ | Previous / next line |
-| ⇧⌘K / ⇧⌘M | Split at playhead / merge with next |
-| ⇧⌘↩ / ⇧⌘⌫ | Insert line after / delete line |
-| ⌥⌘N | New code (applied to the selected line) |
+| ⌘K | Code the selected words (or the whole passage) |
+| ⌘I / ⌘R | Import / record a meeting |
+| ⌘N / ⌘O / ⌘S | New / open / save project |
+| ⌘0 | Overview |
+| ⌥⌘↑ / ⌥⌘↓ | Previous / next passage |
+| ⌥⌘K / ⇧⌘M | Split passage (at the cursor, or the playhead) / merge with next |
+| ⇧⌘↩ / ⇧⌘⌫ | Insert / delete passage |
+| ⌘P, ⌥⌘← / ⌥⌘→ | Play or pause, skip 5 seconds |
+| ⌥⌘N | New code |
 | ⌥⌘I | Show or hide the inspector |
 
 ## Project layout
 
 ```
 Sources/
-  HarkCore/    transcription engine (file and live mic) and exporters
-  Hark/        SwiftUI app
-  hark-cli/    command-line tool
-scripts/
-  build-app.sh   builds and bundles Hark.app
-  make-icon.swift
+  HarkCore/   models, transcription engine, importers (Word/PDF/text), exporters, on-device assistant
+  Hark/       SwiftUI app: project model, document editor, code reports, overview
+  hark-cli/   command-line tool
+Tests/harness/  headless workflow tests (run with scripts/test.sh)
+scripts/      build-app.sh, test.sh, make-icon.swift
 ```
 
 ## Roadmap ideas
 
-- Optional Whisper backend (whisper.cpp / WhisperKit) for older macOS versions and more languages
+- Code groups / hierarchical codes, and code co-occurrence
+- Quotations that span several passages
 - Automatic speaker detection (diarization)
-- Word-level timings, so split points follow the exact word
-- Code groups, and showing codes that overlap
-- Batch queue for many files
+- Word-level timings, so splits follow the exact word
+- Inter-coder agreement for teams
+- Image and survey data
 
 Contributions are welcome. Open an issue or a PR.
 
