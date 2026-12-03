@@ -2,60 +2,66 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key>
-    <string>Hark</string>
-    <key>CFBundleDisplayName</key>
-    <string>Hark</string>
-    <key>CFBundleIdentifier</key>
-    <string>io.github.hark.Hark</string>
-    <key>CFBundleExecutable</key>
-    <string>Hark</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>0.2.0</string>
-    <key>CFBundleVersion</key>
-    <string>2</string>
-    <key>CFBundleIconFile</key>
-    <string>AppIcon</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>26.0</string>
-    <key>LSApplicationCategoryType</key>
-    <string>public.app-category.productivity</string>
-    <key>NSHighResolutionCapable</key>
-    <true/>
-    <key>CFBundleDocumentTypes</key>
-    <array>
-        <dict>
-            <key>CFBundleTypeName</key>
-            <string>Hark Project</string>
-            <key>CFBundleTypeRole</key>
-            <string>Editor</string>
-            <key>LSHandlerRank</key>
-            <string>Owner</string>
-            <key>LSItemContentTypes</key>
-            <array><string>io.github.hark.project</string></array>
-        </dict>
-    </array>
-    <key>UTExportedTypeDeclarations</key>
-    <array>
-        <dict>
-            <key>UTTypeIdentifier</key>
-            <string>io.github.hark.project</string>
-            <key>UTTypeDescription</key>
-            <string>Hark Project</string>
-            <key>UTTypeConformsTo</key>
-            <array><string>public.json</string></array>
-            <key>UTTypeTagSpecification</key>
-            <dict>
-                <key>public.filename-extension</key>
-                <array><string>hark</string></array>
-            </dict>
-        </dict>
-    </array>
-    <key>NSMicrophoneUsageDescription</key>
-    <string>Hark transcribes speech from your microphone. Audio is processed on your Mac and never uploaded.</string>
-    <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Hark uses on-device speech recognition to transcribe audio.</string>
+	<key>CFBundleDisplayName</key>
+	<string>Hark</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Hark Project</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>io.github.hark.project</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleExecutable</key>
+	<string>Hark</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.hark.Hark</string>
+	<key>CFBundleName</key>
+	<string>Hark</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.2.0</string>
+	<key>CFBundleVersion</key>
+	<string>3</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Hark transcribes speech from your microphone. Audio is processed on your Mac and never uploaded.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Hark uses on-device speech recognition to transcribe audio.</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.json</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Hark Project</string>
+			<key>UTTypeIdentifier</key>
+			<string>io.github.hark.project</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>hark</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 </dict>
 </plist>
