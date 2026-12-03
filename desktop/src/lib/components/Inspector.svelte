@@ -1,7 +1,7 @@
 <script lang="ts">
   import { app } from "$lib/app.svelte";
   import * as core from "$lib/core";
-  import { mod } from "$lib/platform";
+  import { isMac, mod } from "$lib/platform";
 
   const p = $derived(app.project);
   const found = $derived(app.selectedSegment);
@@ -100,7 +100,7 @@
 {:else}
   <div class="empty">
     <p>Select a passage to see its quotations, speaker and note, and to edit its text.</p>
-    <p class="tertiary">Highlight words and press {mod}K to code them. Alt+↑ and Alt+↓ move between passages.</p>
+    <p class="tertiary">Highlight words and press {mod}K to code them. {isMac ? "⌥⌘↑ and ⌥⌘↓" : "Ctrl+Alt+↑ and Ctrl+Alt+↓"} move between passages.</p>
   </div>
 {/if}
 

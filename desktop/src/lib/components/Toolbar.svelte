@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app, type Appearance } from "$lib/app.svelte";
-  import { mod } from "$lib/platform";
+  import { isMac, mod } from "$lib/platform";
   import Menu, { type MenuItem } from "./Menu.svelte";
 
   const hasDocs = $derived(app.project.documents.length > 0);
@@ -14,7 +14,7 @@
     { label: "Open Project…", shortcut: `${mod}O`, action: () => app.openProject() },
     { separator: true },
     { label: "Save", shortcut: `${mod}S`, action: () => app.save(), disabled: !hasDocs },
-    { label: "Save As…", shortcut: `⇧${mod}S`, action: () => app.save(true), disabled: !hasDocs },
+    { label: "Save As…", shortcut: isMac ? "⇧⌘S" : "Ctrl+Shift+S", action: () => app.save(true), disabled: !hasDocs },
     { separator: true },
     { heading: "Appearance" },
     look("system", "Match System"), look("light", "Light"), look("dark", "Dark"),

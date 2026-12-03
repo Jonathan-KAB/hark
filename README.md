@@ -20,7 +20,7 @@ It works for a thesis with 20 interviews, and it works for tidying up the transc
 
 1. **Bring material in.** Drop in audio or video files and they're transcribed one after another. Word (.docx), PDF, RTF and text files are split into paragraphs, and lines like `Interviewer: …` become speakers. You can also record a meeting live with ⌘R.
 2. **Read and fix.** As the recording plays, the word being spoken is highlighted. Click any word to play from the moment it was said. Click a passage to select it and edit the text right there (Option-click a word while editing to play from it). The inspector holds the speaker, timings and a note. You can split, merge, insert and delete passages, and ⌘Z undoes anything.
-3. **Code.** Highlight words → **⌘K** → type a code name → **Return**. If the code doesn't exist yet, it's created. Your most recent codes appear as one-click chips while you have text selected. Coded text is tinted, and a margin lists the codes on each passage.
+3. **Code.** Highlight words → **⌘K** (Ctrl+K on Windows and Linux) → type a code name → **Return**. If the code doesn't exist yet, it's created. Your most recent codes appear as one-click chips while you have text selected. Coded text is tinted, and a margin lists the codes on each passage.
 4. **Group codes into themes.** Choose **+ → New Group** in the sidebar, then drag codes onto it (or right-click a code → *Group*). A group's page has a description for the theme, its codes with counts, and every quotation under it. In the ⌘K picker you can choose which group new codes go into.
 5. **See the themes.** Click a code in the sidebar to get its report: every quotation from every document, how many come from each document, a place to write the code's definition, and *Show in Context* links back to the source. The Overview shows your codebook and a code-by-document table, with a subtotal for each group.
 6. **Write up.** Export a Word report (organised by group) with every quotation and its source (`Interview 3, 12:04, Participant 2` or `Policy.pdf, p. 4`), ready for an appendix. You can also export CSVs of quotations, the codebook and the code-document table, plus transcripts as text, subtitles (SRT/VTT) or JSON.
@@ -34,7 +34,7 @@ It works for a thesis with 20 interviews, and it works for tidying up the transc
 
 ## Projects
 
-⌘S saves a `.hark` project, a readable JSON file. After the first save, Hark saves automatically every 30 seconds. Recordings made in Hark go in a `<Project> Media` folder next to the project file, and media paths are stored relative to the project, so you can move the whole folder. Projects from Hark 0.1 open and are upgraded automatically.
+⌘S (Ctrl+S on Windows and Linux) saves a `.hark` project, a readable JSON file. After the first save, Hark saves automatically every 30 seconds. Recordings made in Hark go in a `<Project> Media` folder next to the project file, and media paths are stored relative to the project, so you can move the whole folder. Projects from Hark 0.1 open and are upgraded automatically.
 
 ## Requirements
 
@@ -83,20 +83,26 @@ Formats: `txt`, `timestamped`, `srt`, `vtt`, `json`, `csv`.
 
 ## Keyboard shortcuts
 
-| | |
-|---|---|
-| ⌘K | Code the selected words (or the whole passage) |
-| ⌘I / ⌘R | Import / record a meeting |
-| ⌘N / ⌘O / ⌘S | New / open / save project |
-| ⌘0 | Overview |
-| ⌥⌘↑ / ⌥⌘↓ | Previous / next passage |
-| ⌥⌘K / ⇧⌘M | Split passage (at the cursor, or the playhead) / merge with next |
-| ⇧⌘↩ / ⇧⌘⌫ | Insert / delete passage |
-| ⌘P, ⌥⌘← / ⌥⌘→ | Play or pause, skip 5 seconds |
-| ⌥⌘N | New code |
-| ⌥⌘I | Show or hide the inspector |
+| | Mac | Windows and Linux |
+|---|---|---|
+| Code the selected words (or the whole passage) | ⌘K | Ctrl+K |
+| Import | ⌘I | Ctrl+I |
+| Record a meeting | ⌘R | — |
+| New / open / save project | ⌘N / ⌘O / ⌘S | Ctrl+N / Ctrl+O / Ctrl+S |
+| Save as | ⇧⌘S | Ctrl+Shift+S |
+| Undo / redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) |
+| Overview | ⌘0 | Ctrl+0 |
+| Previous / next passage | ⌥⌘↑ / ⌥⌘↓ | Ctrl+Alt+↑ / Ctrl+Alt+↓ |
+| Split passage (at the cursor, or the playhead) / merge with next | ⌥⌘K / ⇧⌘M | Inspector buttons |
+| Insert / delete passage | ⇧⌘↩ / ⇧⌘⌫ | Inspector buttons |
+| Play or pause, skip 5 seconds | ⌘P, ⌥⌘← / ⌥⌘→ | — |
+| New code | ⌥⌘N | — |
+| Show or hide the inspector | ⌥⌘I | Ctrl+Alt+I |
+| Close the code picker | Esc | Esc |
 
-Hark follows your Mac's light or dark appearance. To keep it one way, choose **View → Appearance**.
+In the code picker, ↑ and ↓ choose a code and Return (Enter) applies it, on every system.
+
+Hark follows your system's light or dark appearance. To keep it one way, choose **View → Appearance** on a Mac, or **☰ → Appearance** on Windows and Linux. The Windows and Linux menu also works on systems that have no dark mode of their own.
 
 ## Project layout
 

@@ -12,6 +12,22 @@ A preview of Hark for Windows and Linux. It opens and saves the same `.hark` pro
 - **Export** quotations and the codebook as CSV.
 - **Light and dark:** follows your system, or choose one in the ☰ menu.
 
+## Keyboard shortcuts
+
+| | Windows and Linux | Mac (when built here) |
+|---|---|---|
+| Code the selected words (or the whole passage) | Ctrl+K | ⌘K |
+| Import documents | Ctrl+I | ⌘I |
+| New / open / save project | Ctrl+N / Ctrl+O / Ctrl+S | ⌘N / ⌘O / ⌘S |
+| Save as | Ctrl+Shift+S | ⇧⌘S |
+| Undo / redo | Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) | ⌘Z / ⇧⌘Z |
+| Overview | Ctrl+0 | ⌘0 |
+| Previous / next passage | Ctrl+Alt+↑ / Ctrl+Alt+↓ | ⌥⌘↑ / ⌥⌘↓ |
+| Show or hide the inspector | Ctrl+Alt+I | ⌥⌘I |
+| Close the code picker | Esc | Esc |
+
+In the code picker, ↑ and ↓ choose a code and Enter applies it. Splitting, merging, inserting and deleting passages are buttons in the inspector; they don't have shortcuts yet. While you're typing in a field, Ctrl+Z undoes your typing in that field.
+
 ## Not yet
 
 - Transcribing audio and video, and playback. Transcripts made on a Mac open as text that you can code. Local transcription with whisper.cpp is the next milestone.
