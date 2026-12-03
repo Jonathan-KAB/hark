@@ -50,6 +50,10 @@ Hark isn't notarized by Apple yet, so the first time you open it macOS will refu
 
 After that, Hark keeps itself up to date. It checks for a new version once a day, shows you what's new, and with one click downloads it, checks it against the release's checksums and relaunches. You can also choose **Hark → Check for Updates…**, or turn off the automatic check in the same menu.
 
+## Windows and Linux (preview)
+
+[`desktop/`](desktop) is Hark for Windows and Linux. It opens and saves the same `.hark` projects, so you can code on any system. It imports Word, OpenDocument, PDF and text files, and has coding, code groups, code and group pages, the overview, editing and CSV export. Transcribing audio isn't there yet; it's the next milestone. Installers are attached to each release. See [desktop/README.md](desktop/README.md).
+
 ## Build from source
 
 ```bash
@@ -103,7 +107,8 @@ Sources/
   hark-cli/   command-line tool
 Tests/harness/  headless workflow tests (run with scripts/test.sh)
 Tests/snapshot/ renders screens to PNGs (run with scripts/snapshot.sh)
-scripts/      build-app.sh, release.sh, test.sh, snapshot.sh, make-icon.swift
+desktop/      Hark for Windows and Linux (Tauri + Svelte), same project format
+scripts/      build-app.sh, release.sh, test.sh, test-desktop.sh, snapshot.sh, make-icon.swift
 docs/         header image
 ```
 
@@ -114,6 +119,7 @@ docs/         header image
 - Automatic speaker detection (diarization)
 - Inter-coder agreement for teams
 - Image and survey data
+- Transcription on Windows and Linux (whisper.cpp)
 
 Contributions are welcome. Open an issue or a PR.
 

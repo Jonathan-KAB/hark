@@ -1,0 +1,107 @@
+# Hark for Windows and Linux (desktop/): tests, installers, and a smoke test of each
+# installer's app. On a published release, the installers are attached to it.
+name: Windows and Linux
+
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LINUX_DEPS: libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop/src-tauri }
+      - run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: cargo test --lib
+        working-directory: desktop/src-tauri
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Interface tests
+        run: |
+          npx vite dev --port 1420 --strictPort > /tmp/vite.log 2>&1 &
+          for _ in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:1420/ && break; sleep 0.2; done
+          node tests-ui/ui.mjs chromium
+          node tests-ui/ui.mjs webkit
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows }
+          - { os: ubuntu-22.04, name: Linux }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { working-directory: desktop, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop/src-tauri }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - run: npm ci
+      - name: Version from the release tag
+        if: github.event_name == 'release'
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          node -e "const f='src-tauri/tauri.conf.json',c=require('./'+f);c.version='$v';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+      - run: npx tauri build
+      - name: Smoke test (import, code, save, reopen)
+        run: |
+          cp tests/fixtures/interview.docx "$RUNNER_TEMP/smoke.docx"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            HARK_SMOKE_TEST="$(cygpath -w "$RUNNER_TEMP/smoke.docx")" timeout 120 src-tauri/target/release/hark.exe
+          else
+            HARK_SMOKE_TEST="$RUNNER_TEMP/smoke.docx" timeout 120 xvfb-run -a src-tauri/target/release/hark
+          fi
+          test -f "$RUNNER_TEMP/smoke.docx.hark"
+          echo "Saved project: $(wc -c < "$RUNNER_TEMP/smoke.docx.hark") bytes"
+      - name: Collect installers
+        run: |
+          mkdir -p out
+          b=src-tauri/target/release/bundle
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp $b/nsis/*.exe out/Hark-Windows-x64-setup.exe
+            cp $b/msi/*.msi out/Hark-Windows-x64.msi
+          else
+            cp $b/appimage/*.AppImage out/Hark-Linux-x86_64.AppImage
+            cp $b/deb/*.deb out/Hark-Linux-amd64.deb
+            cp $b/rpm/*.rpm out/Hark-Linux-x86_64.rpm
+          fi
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hark-${{ matrix.name }}
+          path: desktop/out/*
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" out/* --clobber
