@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Hark</string>
+    <key>CFBundleDisplayName</key>
+    <string>Hark</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.hark.Hark</string>
+    <key>CFBundleExecutable</key>
+    <string>Hark</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Hark transcribes speech from your microphone. Audio is processed on your Mac and never uploaded.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Hark uses on-device speech recognition to transcribe audio.</string>
+</dict>
+</plist>
