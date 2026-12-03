@@ -25,6 +25,12 @@ import SwiftUI
 @main struct Snapshot { @MainActor static func main() async {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
+    // HARK_APPEARANCE=dark (or light) renders in that appearance.
+    switch ProcessInfo.processInfo.environment["HARK_APPEARANCE"] {
+    case "dark": app.appearance = NSAppearance(named: .darkAqua)
+    case "light": app.appearance = NSAppearance(named: .aqua)
+    default: break
+    }
     let out = CommandLine.arguments.dropFirst().first ?? "."
     let fixtures = ProcessInfo.processInfo.environment["HARK_FIXTURES"] ?? "."
     let m = ProjectModel()

@@ -7,6 +7,7 @@ struct HarkApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let model = ProjectModel.shared
     private let updater = Updater.shared
+    private let appearance = AppearanceSetting.shared
 
     var body: some Scene {
         Window("Hark", id: "main") {
@@ -96,6 +97,10 @@ struct HarkApp: App {
                 .disabled(!model.hasMedia)
             }
             CommandGroup(after: .sidebar) {
+                Picker("Appearance", selection: Binding(get: { appearance.mode }, set: { appearance.mode = $0 })) {
+                    ForEach(AppearanceSetting.Mode.allCases) { Text($0.title).tag($0) }
+                }
+                Divider()
                 Button(model.showInspector ? "Hide Inspector" : "Show Inspector") { model.showInspector.toggle() }
                     .keyboardShortcut("i", modifiers: [.command, .option])
             }
@@ -108,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Launched as a bare executable (swift run) there's no bundle to make us a regular app.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+        AppearanceSetting.shared.apply()
         Updater.shared.checkOnLaunch()
     }
 

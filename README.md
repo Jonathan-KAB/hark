@@ -92,6 +92,8 @@ Formats: `txt`, `timestamped`, `srt`, `vtt`, `json`, `csv`.
 | ⌥⌘N | New code |
 | ⌥⌘I | Show or hide the inspector |
 
+Hark follows your Mac's light or dark appearance. To keep it one way, choose **View → Appearance**.
+
 ## Project layout
 
 ```
