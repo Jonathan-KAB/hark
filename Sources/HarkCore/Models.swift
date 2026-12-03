@@ -12,12 +12,15 @@ public struct Segment: Identifiable, Hashable, Codable, Sendable {
     public var memo: String = ""
     /// Page number, for passages imported from PDFs.
     public var page: Int?
+    /// When each word was spoken, from the speech model (empty for typed or imported text).
+    public var words: [Word] = []
     /// Legacy (project format v1): codes applied to the whole passage.
     /// Migrated to quotations when a v1 project is opened.
     public var codeIDs: [UUID] = []
 
     public init(start: Double = 0, end: Double = 0, text: String,
-                speaker: String = "", memo: String = "", page: Int? = nil) {
+                speaker: String = "", memo: String = "", page: Int? = nil, words: [Word] = []) {
+        self.words = words
         self.start = start
         self.end = end
         self.text = text
@@ -26,7 +29,7 @@ public struct Segment: Identifiable, Hashable, Codable, Sendable {
         self.page = page
     }
 
-    private enum CodingKeys: String, CodingKey { case id, start, end, text, speaker, memo, page, codeIDs }
+    private enum CodingKeys: String, CodingKey { case id, start, end, text, speaker, memo, page, words, codeIDs }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -37,6 +40,7 @@ public struct Segment: Identifiable, Hashable, Codable, Sendable {
         speaker = try c.decodeIfPresent(String.self, forKey: .speaker) ?? ""
         memo = try c.decodeIfPresent(String.self, forKey: .memo) ?? ""
         page = try c.decodeIfPresent(Int.self, forKey: .page)
+        words = try c.decodeIfPresent([Word].self, forKey: .words) ?? []
         codeIDs = try c.decodeIfPresent([UUID].self, forKey: .codeIDs) ?? []
     }
 
@@ -49,6 +53,7 @@ public struct Segment: Identifiable, Hashable, Codable, Sendable {
         if !speaker.isEmpty { try c.encode(speaker, forKey: .speaker) }
         if !memo.isEmpty { try c.encode(memo, forKey: .memo) }
         try c.encodeIfPresent(page, forKey: .page)
+        if !words.isEmpty { try c.encode(words, forKey: .words) }
     }
 }
 

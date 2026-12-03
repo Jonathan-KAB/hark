@@ -136,7 +136,57 @@ import Foundation
     for _ in 0..<600 where m.transcribingID != nil || !m.queue.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
     let words = m.document(id)?.segments.map(\.text).joined(separator: " ") ?? ""
     check(words.localizedCaseInsensitiveContains("open source"), "transcribed into the document: \(words.prefix(60))")
+
+    print("Word timings")
+    let doc = m.document(id)!
+    let seg = doc.segments[0]
+    check(!seg.words.isEmpty, "speech model gave word timings (\(seg.words.count) words)")
+    let tw = seg.timedWords
+    check(tw.count >= seg.words.count - 1 && zip(tw, tw.dropFirst()).allSatisfy { $0.start <= $1.start },
+          "words located in the text, in time order")
+    check(tw.allSatisfy { $0.start >= seg.start - 0.05 && $0.end <= seg.end + 0.5 }, "word times inside the passage")
+    let ns = seg.text as NSString
+    let openRange = ns.range(of: "open", options: .caseInsensitive)
+    let openWord = tw.first { $0.range == openRange }
+    check(openWord != nil, "can find the word “open”")
+    // Playing from a word starts the recording there
+    m.selection = .document(id); m.selectionDidChange()
+    if let w = openWord {
+      m.playWord(seg.id, at: w.start)
+      check(m.selectedSegmentID == seg.id && abs(m.currentTime - w.start) < 0.3, "clicking a word seeks to it (\(String(format: "%.2f", w.start))s)")
+      try? await Task.sleep(for: .milliseconds(150))
+      check(m.spokenWord(in: m.segment(seg.id)!) != nil, "a word is highlighted while playing")
+      m.togglePlay()
+    }
+    // Edits keep the timings of the words that are left
+    m.setText("Well, " + seg.text, for: seg.id)
+    let edited = m.segment(seg.id)!
+    let openAfter = edited.timedWords.first { (edited.text as NSString).substring(with: $0.range).lowercased() == "open" }
+    check(openAfter.map { abs($0.start - (openWord?.start ?? -1)) < 0.001 } ?? false, "an edit keeps other words' times")
+    // Split at a word: the new passage starts exactly when that word was said
+    let n = m.document(id)!.segments.count
+    m.select(seg.id)
+    m.textSelection = NSRange(location: (edited.text as NSString).range(of: "open", options: .caseInsensitive).location, length: 0)
+    m.split(seg.id)
+    let segs = m.document(id)!.segments
+    check(segs.count == n + 1 && abs(segs[1].start - (openWord?.start ?? -1)) < 0.001, "split starts at the word's time")
+    check(!segs[0].words.isEmpty && !segs[1].words.isEmpty, "word timings divided between the halves")
+    m.mergeWithNext(segs[0].id)
+    check(m.document(id)!.segments[0].words.count >= segs[0].words.count + segs[1].words.count, "merge joins word timings")
+    // Saved and reloaded
+    let wurl = URL(fileURLWithPath: "\(dir)/words.hark"); m.projectURL = nil
+    m.projectURL = wurl; _ = m.saveProject()
+    let m4 = ProjectModel(); m4.openProject(wurl)
+    check(m4.document(id)?.segments[0].words == m.document(id)?.segments[0].words, "word timings saved and reloaded")
   }
+
+  print("Estimated word times")
+  var plain = Segment(start: 10, end: 14, text: "one two three four")
+  let est = plain.timedWords
+  check(est.count == 4 && abs(est[0].start - 10) < 0.001 && est[3].end <= 14.001 && est[2].start > est[1].start,
+        "transcripts without word timings get evenly spread estimates")
+  plain.end = 0
+  check(plain.timedWords.isEmpty, "untimed text has no word times")
 
   print(failures == 0 ? "\nALL PASSED" : "\n\(failures) FAILED")
   exit(failures == 0 ? 0 : 1)

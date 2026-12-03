@@ -19,7 +19,7 @@ It works for a thesis with 20 interviews, and it works for tidying up the transc
 ## How it works
 
 1. **Bring material in.** Drop in audio or video files and they're transcribed one after another. Word (.docx), PDF, RTF and text files are split into paragraphs, and lines like `Interviewer: …` become speakers. You can also record a meeting live with ⌘R.
-2. **Read and fix.** Click a passage to select it. The recording jumps to that point, and you can edit the text right there. The inspector holds the speaker, timings and a note. You can split, merge, insert and delete passages, and ⌘Z undoes anything.
+2. **Read and fix.** As the recording plays, the word being spoken is highlighted. Click any word to play from the moment it was said. Click a passage to select it and edit the text right there (Option-click a word while editing to play from it). The inspector holds the speaker, timings and a note. You can split, merge, insert and delete passages, and ⌘Z undoes anything.
 3. **Code.** Highlight words → **⌘K** → type a code name → **Return**. If the code doesn't exist yet, it's created. Your most recent codes appear as one-click chips while you have text selected. Coded text is tinted, and a margin lists the codes on each passage.
 4. **Group codes into themes.** Choose **+ → New Group** in the sidebar, then drag codes onto it (or right-click a code → *Group*). A group's page has a description for the theme, its codes with counts, and every quotation under it. In the ⌘K picker you can choose which group new codes go into.
 5. **See the themes.** Click a code in the sidebar to get its report: every quotation from every document, how many come from each document, a place to write the code's definition, and *Show in Context* links back to the source. The Overview shows your codebook and a code-by-document table, with a subtotal for each group.
@@ -108,7 +108,6 @@ docs/         header image
 - Code co-occurrence, and codes in more than one group
 - Quotations that span several passages
 - Automatic speaker detection (diarization)
-- Word-level timings, so splits follow the exact word
 - Inter-coder agreement for teams
 - Image and survey data
 

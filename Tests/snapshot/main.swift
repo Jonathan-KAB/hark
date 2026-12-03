@@ -58,6 +58,11 @@ import SwiftUI
         m.togglePlay()
         try? await Task.sleep(for: .seconds(2))
         print("playback: playing", m.isPlaying, "time", String(format: "%.1f", m.currentTime), "active passage", m.activeSegmentID != nil)
+        if let seg = m.segment(m.activeSegmentID ?? UUID()) {
+            print("spoken word:", m.spokenWord(in: seg).map { (seg.text as NSString).substring(with: $0) } ?? "none",
+                  "· recorded word times:", seg.words.count)
+        }
+        await render(window, "t5-playing", out)
         m.togglePlay()
         exit(0)
     }

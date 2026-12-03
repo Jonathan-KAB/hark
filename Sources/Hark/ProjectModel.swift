@@ -320,12 +320,12 @@ final class ProjectModel {
                 return
             }
             do {
-                try await live.start(locale: locale) { text, start, end, isFinal in
+                try await live.start(locale: locale) { text, start, end, isFinal, words in
                     self.isPreparing = false
                     if isFinal {
                         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !trimmed.isEmpty, let i = self.docIndex(doc.id) {
-                            self.documents[i].segments.append(Segment(start: start, end: end, text: trimmed))
+                            self.documents[i].segments.append(Segment(start: start, end: end, text: trimmed, words: words))
                         }
                         self.volatileText = ""
                     } else {
@@ -452,6 +452,34 @@ final class ProjectModel {
     private func tick(_ t: Double) {
         if !isScrubbing, t.isFinite { currentTime = t }
         isPlaying = player.rate != 0
+    }
+
+    /// The word being spoken in a passage, while its recording plays.
+    func spokenWord(in seg: Segment) -> NSRange? {
+        guard hasMedia, isPlaying || currentTime > 0,
+              seg.start <= currentTime + 0.05, currentTime <= seg.end + 0.3 else { return nil }
+        return seg.timedWords.last { $0.start <= currentTime + 0.03 }?.range
+    }
+
+    /// Clicking a word: select its passage and play from when the word was said.
+    func playWord(_ segID: UUID, at time: Double) {
+        if selectedSegmentID != segID {
+            // Set directly, so select() doesn't also jump to the start of the passage.
+            selectedSegmentID = segID
+            selectedQuotationID = nil
+            textSelection = nil
+            textCheckpointKey = nil
+        }
+        seek(to: time)
+        if !isPlaying { togglePlay() }
+    }
+
+    /// Option-click or "Play from This Word" in the passage being edited.
+    func playWord(_ segID: UUID, atCharacter index: Int) {
+        guard let seg = segment(segID) else { return }
+        let words = seg.timedWords
+        guard let w = words.last(where: { $0.range.location <= index }) ?? words.first else { return }
+        playWord(segID, at: w.start)
     }
 
     /// The passage under the playhead.

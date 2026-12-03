@@ -75,7 +75,8 @@ public enum Engine {
                 guard !text.isEmpty else { continue }
                 let seg = Segment(start: result.range.start.seconds,
                                   end: result.range.end.seconds,
-                                  text: text)
+                                  text: text,
+                                  words: Engine.words(from: result.text))
                 let progress = duration > 0 ? min(seg.end / duration, 1) : 0
                 await onSegment(seg, progress)
             }
@@ -128,10 +129,10 @@ public final class LiveTranscriber {
         await AVAudioApplication.requestRecordPermission()
     }
 
-    /// `onResult(text, start, end, isFinal)`: volatile results are provisional and get replaced.
+    /// `onResult(text, start, end, isFinal, words)`: volatile results are provisional and get replaced.
     public func start(
         locale: Locale,
-        onResult: @escaping @MainActor (String, Double, Double, Bool) -> Void
+        onResult: @escaping @MainActor (String, Double, Double, Bool, [Word]) -> Void
     ) async throws {
         let transcriber = Engine.makeTranscriber(locale: locale, volatile: true)
         try await Engine.ensureAssets(for: transcriber, locale: locale)
@@ -147,7 +148,8 @@ public final class LiveTranscriber {
         resultsTask = Task {
             for try await result in transcriber.results {
                 let text = String(result.text.characters)
-                await onResult(text, result.range.start.seconds, result.range.end.seconds, result.isFinal)
+                await onResult(text, result.range.start.seconds, result.range.end.seconds, result.isFinal,
+                               result.isFinal ? Engine.words(from: result.text) : [])
             }
         }
         try await analyzer.start(inputSequence: stream)

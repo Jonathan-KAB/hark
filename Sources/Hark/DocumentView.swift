@@ -305,10 +305,19 @@ struct PassageRow: View {
                             }
                         },
                         onCode: { model.openCodePicker() },
-                        onSplit: { model.split(segment.id) }
+                        onSplit: { model.split(segment.id) },
+                        spokenWord: canPlayWords ? model.spokenWord(in: segment) : nil,
+                        onPlayAt: canPlayWords ? { model.playWord(segment.id, atCharacter: $0) } : nil
                     )
                 } else {
                     Text(highlighted(quotes))
+                        .tint(.primary)   // words are links (click to play); keep them looking like text
+                        .environment(\.openURL, OpenURLAction { url in
+                            if url.scheme == "hark-word", let t = Double(url.host() ?? "") {
+                                model.playWord(segment.id, at: t)
+                            }
+                            return .handled
+                        })
                         .lineSpacing(3)
                         .foregroundStyle(segment.text.isEmpty ? .tertiary : .primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -368,8 +377,29 @@ struct PassageRow: View {
     /// none when the passage starts with its (caption-sized) speaker label.
     private var firstLineInset: CGFloat { segment.speaker.isEmpty ? 3 : 0 }
 
-    /// The passage text with each coded range tinted in its first code's colour.
+    /// Words can be clicked to play from them in transcripts with their recording loaded.
+    private var canPlayWords: Bool {
+        document.kind == .transcript && model.hasMedia && segment.end > segment.start
+    }
+
+    /// The passage text: coded ranges tinted in their first code's colour, each word a link
+    /// that plays from when it was said, and the word being spoken highlighted.
     private func highlighted(_ quotes: [Quotation]) -> AttributedString {
+        var out = tinted(quotes)
+        guard canPlayWords, !segment.text.isEmpty else { return out }
+        for w in segment.timedWords {
+            if let r = Range(w.range, in: out) {
+                out[r].link = URL(string: "hark-word://\(w.start)")
+            }
+        }
+        // Only the passage under the playhead watches the clock, so only it redraws as words go by.
+        if isActive || isSelected, let spoken = model.spokenWord(in: segment), let r = Range(spoken, in: out) {
+            out[r].backgroundColor = Color.accentColor.opacity(0.32)
+        }
+        return out
+    }
+
+    private func tinted(_ quotes: [Quotation]) -> AttributedString {
         let text = segment.text.isEmpty ? "Empty passage" : segment.text
         guard !quotes.isEmpty, !segment.text.isEmpty else { return AttributedString(text) }
         let ns = text as NSString

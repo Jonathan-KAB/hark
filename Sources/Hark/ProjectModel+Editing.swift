@@ -151,6 +151,7 @@ extension ProjectModel {
         let offset = (first.text as NSString).length + (joiner as NSString).length
         documents[d].segments[s].text = first.text + joiner + next.text
         documents[d].segments[s].end = max(first.end, next.end)
+        documents[d].segments[s].words = first.words + next.words
         documents[d].segments[s].memo = [first.memo, next.memo].filter { !$0.isEmpty }.joined(separator: "\n")
         for i in quotations.indices where quotations[i].segmentID == next.id {
             quotations[i].segmentID = first.id
@@ -173,12 +174,11 @@ extension ProjectModel {
         if canSplitAtCursor(segID), let sel = textSelection {
             split(segID, at: sel.location, time: nil)
         } else if canSplitAtPlayhead(segID), let seg = segment(segID) {
-            // Without word timings, divide the words in proportion to the playhead position.
-            let words = seg.text.split(separator: " ", omittingEmptySubsequences: true)
-            let fraction = (currentTime - seg.start) / (seg.end - seg.start)
-            let cut = max(1, min(words.count - 1, Int((Double(words.count) * fraction).rounded())))
-            let head = words[..<cut].joined(separator: " ")
-            split(segID, at: (head as NSString).length + 1, time: currentTime)
+            // Cut before the first word spoken after the playhead (but keep a word on each side).
+            let words = seg.timedWords
+            guard words.count > 1 else { return }
+            let i = max(1, min(words.count - 1, words.firstIndex { $0.start >= currentTime - 0.02 } ?? words.count - 1))
+            split(segID, at: words[i].range.location, time: nil)
         }
     }
 
@@ -193,15 +193,26 @@ extension ProjectModel {
         let trimmed = (tailRaw as NSString).length - (tailText as NSString).length
         let headTrimmed = headText.trimmingCharacters(in: .whitespaces)
 
+        // With word timings, the cut falls exactly where the first word after it was spoken.
+        let timed = seg.timedWords
+        let tailWords = timed.filter { $0.range.location >= utf16Offset }
+        let headWords = timed.filter { $0.range.location < utf16Offset }
         let splitTime: Double
         if let time { splitTime = time }
+        else if let first = tailWords.first { splitTime = first.start }
         else if seg.end > seg.start {
             splitTime = seg.start + (seg.end - seg.start) * Double(utf16Offset) / Double(max(ns.length, 1))
         } else { splitTime = seg.start }
 
+        // Recorded word timings go with their words (estimated ones are recomputed anyway).
+        func stored(_ ws: [TimedWord]) -> [Word] {
+            seg.words.isEmpty ? [] : ws.map { Word(text: ns.substring(with: $0.range), start: $0.start, end: $0.end) }
+        }
         documents[d].segments[s].text = headTrimmed
         documents[d].segments[s].end = splitTime
-        var tail = Segment(start: splitTime, end: seg.end, text: tailText, speaker: seg.speaker, page: seg.page)
+        documents[d].segments[s].words = stored(headWords)
+        var tail = Segment(start: splitTime, end: seg.end, text: tailText, speaker: seg.speaker, page: seg.page,
+                           words: stored(tailWords))
         tail.memo = ""
         documents[d].segments.insert(tail, at: s + 1)
 

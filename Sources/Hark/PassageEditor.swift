@@ -11,6 +11,10 @@ struct PassageEditor: NSViewRepresentable {
     var onSelectionChange: (NSRange) -> Void
     var onCode: () -> Void
     var onSplit: () -> Void
+    /// The word being spoken during playback.
+    var spokenWord: NSRange? = nil
+    /// Play from the word at a character offset (Option-click, or the context menu).
+    var onPlayAt: ((Int) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -41,6 +45,7 @@ struct PassageEditor: NSViewRepresentable {
         tv.delegate = context.coordinator
         tv.onCode = { context.coordinator.parent.onCode() }
         tv.onSplit = { context.coordinator.parent.onSplit() }
+        tv.onPlayAt = { context.coordinator.parent.onPlayAt?($0) }
         DispatchQueue.main.async {
             tv.window?.makeFirstResponder(tv)
             tv.setSelectedRange(NSRange(location: (tv.string as NSString).length, length: 0))
@@ -70,6 +75,10 @@ struct PassageEditor: NSViewRepresentable {
             if h.strong {
                 lm.addTemporaryAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, forCharacterRange: h.range)
             }
+        }
+        if let w = spokenWord, NSMaxRange(w) <= full.length {
+            lm.addTemporaryAttribute(.backgroundColor, value: NSColor.controlAccentColor.withAlphaComponent(0.32),
+                                     forCharacterRange: w)
         }
     }
 
@@ -101,10 +110,27 @@ struct PassageEditor: NSViewRepresentable {
 final class PassageTextView: NSTextView {
     var onCode: (() -> Void)?
     var onSplit: (() -> Void)?
+    var onPlayAt: ((Int) -> Void)?
+    private var menuIndex = 0
+
+    /// Option-click a word to play the recording from it.
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.option), let onPlayAt {
+            onPlayAt(characterIndexForInsertion(at: convert(event.locationInWindow, from: nil)))
+            return
+        }
+        super.mouseDown(with: event)
+    }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
         var index = 0
+        if onPlayAt != nil {
+            menuIndex = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+            let play = NSMenuItem(title: "Play from This Word", action: #selector(playHere), keyEquivalent: "")
+            play.target = self
+            menu.insertItem(play, at: index); index += 1
+        }
         if selectedRange().length > 0 {
             let item = NSMenuItem(title: "Code Selection…", action: #selector(codeSelection), keyEquivalent: "")
             item.target = self
@@ -119,4 +145,5 @@ final class PassageTextView: NSTextView {
 
     @objc private func codeSelection() { onCode?() }
     @objc private func splitHere() { onSplit?() }
+    @objc private func playHere() { onPlayAt?(menuIndex) }
 }
