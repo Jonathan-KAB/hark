@@ -3,17 +3,50 @@ import CoreMedia
 import Foundation
 import Speech
 
-/// One finalized chunk of transcript with its position in the audio.
+/// One chunk of transcript with its position in the audio, plus the analysis
+/// metadata a person adds while working with it.
 public struct Segment: Identifiable, Hashable, Codable {
     public var id = UUID()
     public var start: Double
     public var end: Double
     public var text: String
+    public var speaker: String = ""
+    public var codeIDs: [UUID] = []
+    public var memo: String = ""
 
-    public init(start: Double, end: Double, text: String) {
+    public init(start: Double, end: Double, text: String,
+                speaker: String = "", codeIDs: [UUID] = [], memo: String = "") {
         self.start = start
         self.end = end
         self.text = text
+        self.speaker = speaker
+        self.codeIDs = codeIDs
+        self.memo = memo
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, start, end, text, speaker, codeIDs, memo }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try c.decode(Double.self, forKey: .start)
+        end = try c.decode(Double.self, forKey: .end)
+        text = try c.decode(String.self, forKey: .text)
+        speaker = try c.decodeIfPresent(String.self, forKey: .speaker) ?? ""
+        codeIDs = try c.decodeIfPresent([UUID].self, forKey: .codeIDs) ?? []
+        memo = try c.decodeIfPresent(String.self, forKey: .memo) ?? ""
+    }
+}
+
+/// A label applied to segments during qualitative analysis.
+public struct Code: Identifiable, Hashable, Codable {
+    public var id = UUID()
+    public var name: String
+    public var colorIndex: Int
+
+    public init(name: String, colorIndex: Int) {
+        self.name = name
+        self.colorIndex = colorIndex
     }
 }
 

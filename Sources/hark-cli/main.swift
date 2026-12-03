@@ -1,12 +1,12 @@
 import Foundation
 import HarkCore
 
-// hark-cli <file> [--lang en-US] [--format txt|timestamped|srt|vtt|json] [--out path]
+// hark-cli <file> [--lang en-US] [--format txt|timestamped|srt|vtt|json|csv] [--out path]
 //          --list-languages
 
 func usage() -> Never {
     FileHandle.standardError.write(Data("""
-    usage: hark-cli <audio-or-video-file> [--lang <locale>] [--format txt|timestamped|srt|vtt|json] [--out <path>]
+    usage: hark-cli <audio-or-video-file> [--lang <locale>] [--format txt|timestamped|srt|vtt|json|csv] [--out <path>]
            hark-cli --list-languages
 
     """.utf8))
