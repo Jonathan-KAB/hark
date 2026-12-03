@@ -29,7 +29,7 @@ export HARK_TMP="$WORK"
 
 cd desktop
 echo "Project logic"
-node --test tests/ > "$WORK/node.log" 2>&1 || { cat "$WORK/node.log"; exit 1; }
+npm test > "$WORK/node.log" 2>&1 || { cat "$WORK/node.log"; exit 1; }
 grep -E "^ℹ (pass|fail|skipped)" "$WORK/node.log"
 
 echo "Importers"
