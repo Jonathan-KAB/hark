@@ -95,6 +95,7 @@
     if (digit && !e.altKey && !e.shiftKey && app.currentDoc) return run(() => app.labelSpeaker(Number(digit[1])));
     if (e.code === "KeyK" && e.altKey && !inField) return run(() => app.splitHere());
     if (k === "k") return run(() => app.openPicker());
+    if (k === "f" && !e.altKey) return run(() => (document.getElementById("search") as HTMLInputElement | null)?.select());
     if (k === "0") return run(() => app.open({ kind: "overview" }));
     if (k === "p") return run(() => player.toggle());
     if (inField) return; // let fields undo their own typing and move their own cursor

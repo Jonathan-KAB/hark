@@ -14,6 +14,10 @@
   const speakers = $derived(new Set(doc.segments.map((s) => s.speaker).filter(Boolean)).size);
   const hasCodes = $derived(p.quotations.some((q) => q.documentID === doc.id));
   const run = $derived(new Set(app.rangeEndID ? app.selectedSegIDs : []));
+  const term = $derived(app.searchText.trim());
+  const shown = $derived(app.visibleSegments);
+  const matches = $derived(term ? core.searchMatches(p, term).length : 0);
+  const numberOf = $derived(new Map(doc.segments.map((s, i) => [s.id, i + 1])));
 
   let scroller = $state<HTMLElement>();
   let chips = $state<{ x: number; y: number } | null>(null);
@@ -246,12 +250,20 @@
     </div>
   {/if}
 
+  {#if term}
+    <div class="search-banner">
+      <span class="secondary">{shown.length} passage{shown.length === 1 ? "" : "s"} here · {matches} matching sentence{matches === 1 ? "" : "s"} across the project</span>
+      <span class="spacer"></span>
+      <button disabled={!matches} onclick={() => app.beginAutoCode()} title="Apply a code to every sentence containing “{term}” in every document">Code All Matches…</button>
+    </div>
+  {/if}
+
   <div class="passages" class:with-margin={hasCodes}>
-    {#each doc.segments as seg, i (seg.id)}
+    {#each shown as seg (seg.id)}
       {@const quotes = core.quotationsIn(p, seg.id)}
       <div id="seg-{seg.id}" class="passage" class:selected={app.selectedSegID === seg.id || run.has(seg.id)} class:playing={playingID === seg.id}
            role="presentation" onmousedown={(e) => pressPassage(e, seg)} oncontextmenu={(e) => passageMenu(e, seg)}>
-        <div class="num">¶ {i + 1}</div>
+        <div class="num">¶ {numberOf.get(seg.id)}</div>
         <div class="body">
           {#if seg.speaker || seg.page || doc.kind === "transcript"}
             <div class="meta">
@@ -272,6 +284,8 @@
           </div>
         {/if}
       </div>
+    {:else}
+      {#if term && doc.segments.length}<p class="secondary no-match">No passages match “{term}” in this document.</p>{/if}
     {/each}
   </div>
 
@@ -304,6 +318,9 @@
   .passage.playing:not(.selected) { background: var(--bg-hover); }
   :global(::highlight(hark-word)) { background-color: rgba(255, 196, 0, .5); }
   .page { position: relative; }
+  .search-banner { display: flex; align-items: center; gap: 10px; max-width: 900px; margin: -6px auto 14px; padding: 7px 12px; border-radius: 8px; background: var(--bg-raised); border: 1px solid var(--line); font-size: 13px; }
+  .search-banner .spacer { flex: 1; }
+  .no-match { padding-left: 54px; font-size: 13px; }
   .head { display: flex; align-items: baseline; gap: 12px; max-width: 900px; margin: 0 auto 18px; }
   .passages { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 4px; }
   .passage { display: grid; grid-template-columns: 44px 1fr; gap: 10px; padding: 8px 12px 10px 0; border-radius: 8px; border: 1px solid transparent; }

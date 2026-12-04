@@ -14,6 +14,10 @@
     if (!t) return "";
     if (t.kind === "selection") return core.findSegment(p, t.segID)?.seg.text.slice(t.location, t.location + t.length) ?? "";
     if (t.kind === "quotation") return p.quotations.find((q) => q.id === t.id)?.text ?? "";
+    if (t.kind === "search") {
+      const n = core.searchMatches(p, t.term).length;
+      return `Every sentence containing “${t.term}” in all documents (${n} found)`;
+    }
     return core.findSegment(p, t.segID)?.seg.text ?? "";
   });
   const already = $derived.by(() => {
@@ -65,7 +69,7 @@
 
 <div class="scrim" role="presentation" onmousedown={(e) => { if (e.target === e.currentTarget) app.picker = null; }}>
   <div class="picker" role="dialog" aria-label="Code">
-    <div class="subject">“{subject.length > 140 ? subject.slice(0, 140) + "…" : subject}”</div>
+    <div class="subject">{target?.kind === "search" ? subject : `“${subject.length > 140 ? subject.slice(0, 140) + "…" : subject}”`}</div>
     <input use:focus bind:value={query} onkeydown={onKey} placeholder={p.codes.length ? "Find or create a code" : "Name a code, then press Enter"} />
     <div class="list" bind:this={list}>
       {#each rows as r}
