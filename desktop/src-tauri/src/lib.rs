@@ -18,12 +18,22 @@ fn read_text(path: String) -> Result<String, String> {
 /// so a crash mid-save never leaves a half-written project.
 #[tauri::command]
 fn write_text(path: String, contents: String) -> Result<(), String> {
+    write_atomically(&path, contents.as_bytes())
+}
+
+/// Writes a binary file (a Word report), atomically like a project.
+#[tauri::command]
+fn write_bytes(path: String, contents: Vec<u8>) -> Result<(), String> {
+    write_atomically(&path, &contents)
+}
+
+fn write_atomically(path: &str, contents: &[u8]) -> Result<(), String> {
     let tmp = format!("{path}.saving");
-    fs::write(&tmp, contents.as_bytes())
-        .and_then(|_| fs::rename(&tmp, &path))
+    fs::write(&tmp, contents)
+        .and_then(|_| fs::rename(&tmp, path))
         .map_err(|e| {
             let _ = fs::remove_file(&tmp);
-            format!("Couldn't save {}: {e}", file_name(&path))
+            format!("Couldn't save {}: {e}", file_name(path))
         })
 }
 
@@ -213,7 +223,7 @@ pub fn run() {
         .manage(Cancel::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_text, write_text, import_document, smoke_test_file, smoke_test_audio, smoke_log, app_info, quit,
+        .invoke_handler(tauri::generate_handler![read_text, write_text, write_bytes, import_document, smoke_test_file, smoke_test_audio, smoke_log, app_info, quit,
             speech_models, download_model, transcribe_media, cancel_work, allow_media])
         .run(tauri::generate_context!())
         .expect("error while running Hark");

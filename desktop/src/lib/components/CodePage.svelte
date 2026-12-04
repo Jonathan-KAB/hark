@@ -38,6 +38,7 @@
         </select>
       </label>
       <Menu items={colorItems} align="right">{#snippet label()}Colour ▾{/snippet}</Menu>
+      <button onclick={() => app.exportReport([code.id])} title="Every quotation for this code, with its source, as a Word document">Report (Word)…</button>
       <Menu items={[...mergeItems, { separator: true }, { label: "Delete Code", danger: true, action: () => app.edit((p) => core.deleteCode(p, id)) }]} align="right">
         {#snippet label()}More ▾{/snippet}
       </Menu>

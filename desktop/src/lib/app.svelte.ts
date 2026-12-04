@@ -5,6 +5,7 @@ import type { Code, ProjectFile, Quotation } from "./core";
 import * as os from "./platform";
 import { transcriber } from "./transcriber.svelte";
 import { player } from "./player.svelte";
+import { reportDocx } from "./docx";
 
 export type Page =
   | { kind: "overview" }
@@ -439,6 +440,19 @@ class App {
   type(key: string, fn: (p: ProjectFile) => void) {
     this.typingCheckpoint(key);
     fn(this.project);
+  }
+
+  /** A Word report for some codes: one code, a group's codes, or all of them. */
+  async exportReport(codeIDs: string[], title?: string) {
+    const name = title ?? (codeIDs.length === 1 ? core.findCode(this.project, codeIDs[0])?.name ?? "Code" : `${this.title} – Codes`);
+    const path = await os.chooseSaveLocation(`${name.replace(/[\\/:*?"<>|]/g, "-")}.docx`, "docx", "Word document");
+    if (!path) return;
+    try {
+      await os.writeBytes(path, reportDocx(this.project, codeIDs, name, this.title));
+      this.say(`Exported ${os.baseName(path)}.`);
+    } catch (e) {
+      this.fail(message(e));
+    }
   }
 
   async exportCSV(kind: "quotations" | "codebook") {
