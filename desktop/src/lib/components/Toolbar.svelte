@@ -29,6 +29,8 @@
   ]);
 
   const exportItems = $derived<MenuItem[]>([
+    { label: "All Codes Report (Word)…", action: () => app.exportReport(app.project.codes.map((c) => c.id)), disabled: !app.project.codes.length },
+    { separator: true },
     { label: "Quotations (CSV)…", action: () => app.exportCSV("quotations"), disabled: !app.project.quotations.length },
     { label: "Codebook (CSV)…", action: () => app.exportCSV("codebook"), disabled: !app.project.codes.length },
   ]);

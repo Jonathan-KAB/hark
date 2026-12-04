@@ -36,6 +36,16 @@ export async function writeText(path: string, contents: string): Promise<void> {
   await (await tauri()).invoke("write_text", { path, contents });
 }
 
+/** Binary files written in the browser stand-in (Word reports), for tests to read. */
+const memoryBytes = new Map<string, Uint8Array>();
+(globalThis as any).__harkBytes = memoryBytes;
+
+export async function writeBytes(path: string, contents: Uint8Array): Promise<void> {
+  if (!inTauri) { memoryBytes.set(path, contents); return; }
+  // Sent as a plain array: Tauri reads it as Vec<u8>.
+  await (await tauri()).invoke("write_bytes", { path, contents: Array.from(contents) });
+}
+
 export async function importDocument(path: string): Promise<ImportedPassage[]> {
   if (!inTauri) {
     const text = memoryDisk.get(path) ?? "";

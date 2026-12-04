@@ -19,7 +19,11 @@
   <div class="page"><div class="page-inner">
     <input class="name" value={group.name} aria-label="Group name"
            onchange={(e) => { const v = e.currentTarget.value.trim(); if (v) app.edit(() => (group.name = v)); }} />
-    <span class="secondary sub">{codes.length} code{codes.length === 1 ? "" : "s"} · {quotes.length} quotation{quotes.length === 1 ? "" : "s"}</span>
+    <div class="sub">
+      <span class="secondary">{codes.length} code{codes.length === 1 ? "" : "s"} · {quotes.length} quotation{quotes.length === 1 ? "" : "s"}</span>
+      <button disabled={!codes.length} onclick={() => app.exportReport(codes.map((c) => c.id), group.name)}
+              title="This theme's codes and every quotation, with sources, as a Word document">Report (Word)…</button>
+    </div>
 
     <div>
       <div class="section-title">Description</div>
@@ -55,7 +59,7 @@
 <style>
   .name { font-size: 24px; font-weight: 650; border: 1px solid transparent; background: none; padding: 2px 6px; margin-left: -6px; }
   .name:hover { border-color: var(--line); }
-  .sub { margin-top: -18px; font-size: 13px; }
+  .sub { margin-top: -18px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   tr.link:hover td { background: var(--bg-hover); }
   .danger { color: var(--danger); align-self: flex-start; }
 </style>

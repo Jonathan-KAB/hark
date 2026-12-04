@@ -13,6 +13,7 @@ A preview of Hark for Windows and Linux. It opens and saves the same `.hark` pro
 - **Group codes into themes:** each code and group has its own page with a definition or description, and every quotation, with *Show in Context*.
 - **Overview:** your codebook and a code-by-document table, with a subtotal for each group.
 - **Edit passages:** change the text (codes stay on their words), and split, merge, insert and delete passages. **Ctrl+Z** undoes any change.
+- **Word report** of every quotation with its source (`Interview 3, 12:04, Participant 2` or `Policy.pdf, p. 4`), organised by group, ready for an appendix: for all codes (**Export → All Codes Report**), one code, or one group (**Report (Word)…** on its page).
 - **Export** quotations and the codebook as CSV.
 - **Light and dark:** follows your system, or choose one in the ☰ menu.
 - **Updates:** once a day Hark checks for a new version. If there is one, it shows what's new and downloads the right installer for how you installed it (setup.exe, .msi, .deb, .rpm or AppImage). Choose **☰ → Check for Updates…** to check now, or turn off **Check Automatically** in the same menu.
@@ -43,7 +44,7 @@ In the code picker, ↑ and ↓ choose a code and Enter applies it. Merging, ins
 
 - Recording a meeting live, and telling speakers apart automatically.
 - Using the graphics card for transcription. It runs on the processor, so a long interview takes a while with the larger models.
-- The Word report, AI summaries and similar-passage search from the Mac app.
+- AI summaries and similar-passage search from the Mac app.
 
 ## Install
 

@@ -211,3 +211,49 @@ test("code all matches codes each whole sentence containing the term, in every d
   assert.ok(core.passageMatches(doc.segments[0], "INTERVIEWER"), "the speaker is searched too");
   assert.ok(!core.passageMatches(doc.segments[0], "colleagues"));
 });
+
+test("the Word report lists each group's codes with every quotation and its source", async () => {
+  const docx = await import("../src/lib/docx.ts");
+  const { p, doc } = sample();
+  p.researchQuestion = "How do new staff cope?";
+  const g = core.createGroup(p, "Emotions");
+  g.memo = "How people felt.";
+  const over = core.codeNamed(p, "Overwhelmed", g.id);
+  over.definition = "Too much at once";
+  const loose = core.codeNamed(p, "Questions");
+  const seg = doc.segments[1];
+  const q = core.applyCode(p, seg.id, seg.text.indexOf("overwhelming"), "overwhelming".length, over.id)!;
+  q.comment = "Strong <word> & tone";
+  core.applyCode(p, doc.segments[0].id, 0, 7, loose.id);
+  const paras = docx.reportParagraphs(p, [over.id, loose.id], "Study – Codes", "Study", new Date(2026, 11, 4));
+  assert.deepEqual(paras.map((x) => x.text).filter(Boolean), [
+    "Study – Codes",
+    "Study · 1 document · exported " + new Date(2026, 11, 4).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }),
+    "Research question: How do new staff cope?",
+    "EMOTIONS", "How people felt.",
+    "Overwhelmed", "1 quotation in 1 document", "Definition: Too much at once",
+    "“overwhelming”", "— interview, Participant 1", "Comment: Strong <word> & tone",
+    "UNGROUPED CODES",
+    "Questions", "1 quotation in 1 document", "“Can you”", "— interview, Interviewer",
+  ]);
+  assert.ok(!docx.reportParagraphs(p, [over.id], "Overwhelmed", "Study").some((x) => x.text === "EMOTIONS"), "a one-code report has no group heading");
+
+  const bytes = docx.reportDocx(p, [over.id, loose.id], "Study – Codes", "Study");
+  assert.equal(docx.crc32(new TextEncoder().encode("123456789")), 0xcbf43926, "standard CRC-32");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(`${process.env.HARK_TMP ?? tmpdir()}/report-`);
+  const file = `${dir}/report.docx`;
+  writeFileSync(file, bytes);
+  const has = (cmd: string) => { try { execFileSync("which", [cmd]); return true; } catch { return false; } };
+  if (has("unzip")) {
+    execFileSync("unzip", ["-tq", file]);
+    const xml = execFileSync("unzip", ["-p", file, "word/document.xml"]).toString();
+    assert.ok(xml.includes("Strong &lt;word&gt; &amp; tone"), "text is escaped for XML");
+  }
+  if (has("textutil")) {
+    // macOS's own Word reader opens it.
+    const text = execFileSync("textutil", ["-convert", "txt", "-stdout", file]).toString();
+    assert.ok(text.includes("“overwhelming”") && text.includes("— interview, Participant 1") && text.includes("UNGROUPED CODES"), text);
+  }
+});

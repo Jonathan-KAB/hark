@@ -140,6 +140,18 @@ check((await page.locator("footer, .status, [role=status]").first().textContent(
 await page.locator("#search").press("Escape");
 check(await page.locator(".passage").count() === 4, "Escape clears the search");
 
+// Word report from the Export menu
+await page.evaluate(() => globalThis.__harkDialog.push("/data/Study – Codes.docx"));
+await page.getByRole("button", { name: /Export/ }).click();
+await page.getByRole("menuitem", { name: "All Codes Report (Word)…" }).click();
+await page.waitForFunction(() => globalThis.__harkBytes.has("/data/Study – Codes.docx"));
+const report = await page.evaluate(() => {
+  const b = globalThis.__harkBytes.get("/data/Study – Codes.docx");
+  return { zip: b[0] === 0x50 && b[1] === 0x4b, text: new TextDecoder().decode(b) };
+});
+check(report.zip && report.text.includes("EMOTIONS") && report.text.includes("Peer support") && report.text.includes("— interview, Participant 1"),
+  "the Word report has each group, code and quotation with its source");
+
 // Picker and dark mode
 await highlight(1, "first year");
 await page.keyboard.press(`${mod}+k`);
