@@ -4,9 +4,7 @@
 //! model itself, once, checked against its published SHA-256.
 
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -55,44 +53,17 @@ pub fn model_path(dir: &Path, m: &Model) -> PathBuf {
 /// Downloads a model into `dir`, reporting progress from 0 to 1. The file only takes its
 /// final name once its checksum matches, so a broken download is never used.
 pub fn download(dir: &Path, m: &Model, cancel: &AtomicBool, progress: impl Fn(f64)) -> Result<(), String> {
-    fs::create_dir_all(dir).map_err(|e| format!("Couldn't make the models folder: {e}"))?;
-    let part = dir.join(format!("{}.part", m.file));
-    let fail = |msg: String| {
-        let _ = fs::remove_file(&part);
-        msg
-    };
-    let resp = ureq::get(&format!("{MODEL_URL}{}", m.file))
-        .call()
-        .map_err(|e| format!("Couldn't download the speech model: {e}"))?;
-    let mut body = resp.into_body().into_reader();
-    let mut out = fs::File::create(&part).map_err(|e| format!("Couldn't save the speech model: {e}"))?;
-    let mut hash = Sha256::new();
-    let mut buf = vec![0u8; 1 << 16];
-    let mut done: u64 = 0;
-    let mut last_report = 0.0;
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(fail("Cancelled.".into()));
-        }
-        let n = body.read(&mut buf).map_err(|e| fail(format!("The download stopped: {e}")))?;
-        if n == 0 {
-            break;
-        }
-        hash.update(&buf[..n]);
-        out.write_all(&buf[..n]).map_err(|e| fail(format!("Couldn't save the speech model: {e}")))?;
-        done += n as u64;
-        let f = done as f64 / m.size as f64;
-        if f - last_report >= 0.005 {
-            last_report = f;
-            progress(f.min(1.0));
-        }
-    }
-    drop(out);
-    let digest: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    if digest != m.sha256 {
-        return Err(fail("The speech model didn't match its checksum, so it wasn't used. Try again.".into()));
-    }
-    fs::rename(&part, model_path(dir, m)).map_err(|e| fail(format!("Couldn't save the speech model: {e}")))?;
+    let last = std::cell::Cell::new(0.0);
+    crate::download::fetch_verified(
+        &format!("{MODEL_URL}{}", m.file), &model_path(dir, m), m.sha256, "the speech model", cancel,
+        |done| {
+            let f = (done as f64 / m.size as f64).min(1.0);
+            if f - last.get() >= 0.005 {
+                last.set(f);
+                progress(f);
+            }
+        },
+    )?;
     progress(1.0);
     Ok(())
 }

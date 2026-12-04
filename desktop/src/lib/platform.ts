@@ -226,3 +226,61 @@ export async function mediaURL(candidates: string[]): Promise<string | null> {
 
 export const dirName = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
 export const sep = (path: string) => (path.includes("\\") && !path.includes("/") ? "\\" : "/");
+
+// ── Similar passages ──────────────────────────────────────────────────────
+
+export interface SentenceModel { id: string; label: string; detail: string; size: number; downloaded: boolean }
+export interface Ranked { id: string; distance: number }
+
+/** In-browser stand-in for tests: the models, and similarity by shared words instead of meaning. */
+const fakeSimilar = (globalThis as any).__harkSimilar ??= {
+  models: [
+    { id: "english", label: "English", detail: "Small and quick.", size: 91335235, downloaded: false },
+    { id: "multilingual", label: "Many languages", detail: "Over 50 languages.", size: 479723763, downloaded: false },
+  ] as SentenceModel[],
+  cancelled: false,
+};
+
+export async function similarModels(): Promise<SentenceModel[]> {
+  if (!inTauri) return fakeSimilar.models.map((m: SentenceModel) => ({ ...m }));
+  return (await tauri()).invoke<SentenceModel[]>("similar_models");
+}
+
+export async function downloadSimilarModel(id: string, onProgress: (fraction: number) => void): Promise<void> {
+  if (!inTauri) {
+    fakeSimilar.cancelled = false;
+    for (const f of [0.25, 0.5, 0.75, 1]) {
+      await new Promise((r) => setTimeout(r, 30));
+      if (fakeSimilar.cancelled) throw new Error("Cancelled.");
+      onProgress(f);
+    }
+    fakeSimilar.models.find((m: SentenceModel) => m.id === id).downloaded = true;
+    return;
+  }
+  await (await tauri()).invoke("download_similar_model", { id, onProgress: await channel(onProgress) });
+}
+
+export async function cancelSimilarDownload() {
+  if (!inTauri) { fakeSimilar.cancelled = true; return; }
+  await (await tauri()).invoke("cancel_similar_download");
+}
+
+/** Candidate passages ranked by closeness in meaning to any example, closest first. */
+export async function similarPassages(model: string, examples: string[], candidates: { id: string; text: string }[],
+                                      limit: number, onProgress: (fraction: number) => void): Promise<Ranked[]> {
+  if (!inTauri) {
+    const words = (t: string) => new Set(t.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []);
+    const ex = examples.map(words);
+    onProgress(1);
+    return candidates
+      .filter((c) => c.text.split(" ").filter(Boolean).length >= 4)
+      .map((c) => {
+        const w = words(c.text);
+        const best = Math.max(0, ...ex.map((e) => [...w].filter((x) => e.has(x)).length / Math.max(1, new Set([...w, ...e]).size)));
+        return { id: c.id, distance: 1 - best };
+      })
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, limit);
+  }
+  return (await tauri()).invoke<Ranked[]>("similar_passages", { model, examples, candidates, limit, onProgress: await channel(onProgress) });
+}

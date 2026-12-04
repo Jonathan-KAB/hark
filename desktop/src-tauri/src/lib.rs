@@ -1,4 +1,6 @@
+mod download;
 mod importer;
+mod similar;
 mod transcribe;
 
 use std::fs;
@@ -199,6 +201,100 @@ async fn transcribe_media(
     .map_err(|e| e.to_string())?
 }
 
+// ── Similar passages ───────────────────────────────────────────────────────
+
+/// The sentence model, once loaded, with the passage vectors it has worked out, and a flag
+/// to stop its download (separate from transcription's, which may be running meanwhile).
+#[derive(Default)]
+struct Sentences(std::sync::Mutex<Option<similar::Embedder>>, Arc<AtomicBool>);
+
+#[derive(serde::Serialize)]
+struct SentenceModel {
+    id: &'static str,
+    label: &'static str,
+    detail: &'static str,
+    size: u64,
+    downloaded: bool,
+}
+
+#[tauri::command]
+fn similar_models(app: tauri::AppHandle) -> Result<Vec<SentenceModel>, String> {
+    let dir = models_dir(&app)?;
+    Ok(similar::MODELS
+        .iter()
+        .map(|m| SentenceModel {
+            id: m.id, label: m.label, detail: m.detail, size: m.size(),
+            downloaded: similar::downloaded(&dir, m),
+        })
+        .collect())
+}
+
+#[tauri::command]
+async fn download_similar_model(app: tauri::AppHandle, id: String, on_progress: Channel<f64>) -> Result<(), String> {
+    let m = similar::model(&id)?;
+    let dir = models_dir(&app)?;
+    let cancel = app.state::<Sentences>().1.clone();
+    cancel.store(false, Ordering::Relaxed);
+    tauri::async_runtime::spawn_blocking(move || {
+        similar::download(&dir, m, &cancel, |f| { let _ = on_progress.send(f); })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn cancel_similar_download(app: tauri::AppHandle) {
+    app.state::<Sentences>().1.store(true, Ordering::Relaxed);
+}
+
+#[derive(serde::Deserialize)]
+struct Candidate {
+    id: String,
+    text: String,
+}
+
+#[derive(serde::Serialize)]
+struct Ranked {
+    id: String,
+    distance: f64,
+}
+
+/// Ranks candidate passages by how close in meaning they are to any example quotation,
+/// streaming the fraction of passages read.
+#[tauri::command]
+async fn similar_passages(
+    app: tauri::AppHandle,
+    model: String,
+    examples: Vec<String>,
+    candidates: Vec<Candidate>,
+    limit: usize,
+    on_progress: Channel<f64>,
+) -> Result<Vec<Ranked>, String> {
+    let m = similar::model(&model)?;
+    let dir = models_dir(&app)?;
+    if !similar::downloaded(&dir, m) {
+        return Err("The sentence model isn't downloaded yet.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Sentences>();
+        let mut slot = state.0.lock().map_err(|_| "The sentence model stopped working. Restart Hark.".to_string())?;
+        if slot.as_ref().map(|e| e.id) != Some(m.id) {
+            *slot = None; // free the other model first
+            *slot = Some(similar::Embedder::load(&dir, m)?);
+        }
+        let embedder = slot.as_mut().expect("loaded above");
+        let candidates: Vec<Candidate> = candidates.into_iter().filter(|c| similar::long_enough(&c.text)).collect();
+        let texts: Vec<&str> = examples.iter().map(String::as_str).chain(candidates.iter().map(|c| c.text.as_str())).collect();
+        let total = texts.len().max(1) as f64;
+        let vectors = embedder.embed(&texts, |done| { let _ = on_progress.send(done as f64 / total); })?;
+        let (ex, cand) = vectors.split_at(examples.len());
+        let cand: Vec<(String, Vec<f32>)> = candidates.into_iter().map(|c| c.id).zip(cand.iter().cloned()).collect();
+        Ok(similar::rank(ex, &cand, limit).into_iter().map(|(id, distance)| Ranked { id, distance }).collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn cancel_work(app: tauri::AppHandle) {
     app.state::<Cancel>().0.store(true, Ordering::Relaxed);
@@ -221,10 +317,12 @@ pub fn run() {
     whisper_rs::install_logging_hooks(); // keep whisper.cpp's console chatter quiet
     tauri::Builder::default()
         .manage(Cancel::default())
+        .manage(Sentences::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![read_text, write_text, write_bytes, import_document, smoke_test_file, smoke_test_audio, smoke_log, app_info, quit,
-            speech_models, download_model, transcribe_media, cancel_work, allow_media])
+            speech_models, download_model, transcribe_media, cancel_work, allow_media,
+            similar_models, download_similar_model, cancel_similar_download, similar_passages])
         .run(tauri::generate_context!())
         .expect("error while running Hark");
 }

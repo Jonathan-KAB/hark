@@ -15,9 +15,11 @@
   import ContextMenu from "./ContextMenu.svelte";
   import UpdateDialog from "./UpdateDialog.svelte";
   import SpeechDialog from "./SpeechDialog.svelte";
+  import SimilarDialog from "./SimilarDialog.svelte";
   import { player } from "$lib/player.svelte";
   import { transcriber } from "$lib/transcriber.svelte";
   import { updater } from "$lib/updater.svelte";
+  import { similar } from "$lib/similar.svelte";
 
   let dark = $state(false);
 
@@ -52,6 +54,15 @@
       app.dirty = false;
       await app.openProject(file + ".hark");
       if (app.project.quotations.length !== 1 || app.project.codes[0]?.name !== "Smoke") throw new Error("reopened project is wrong");
+      // With the English sentence model in HARK_MODELS_DIR, find passages like the coded one.
+      if ((await os.similarModels()).find((m) => m.id === "english")?.downloaded) {
+        similar.setModel("english");
+        const code = app.project.codes[0];
+        await similar.find(code.id);
+        const found = similar.results[code.id] ?? [];
+        if (!found.length) throw new Error(`similar passages found nothing ${app.notice?.text ?? ""}`);
+        await os.smokeLog(`  ✓ similar passages: ${found.length}, closest at ${found[0].distance.toFixed(2)}`);
+      }
       const audio = await os.smokeTestAudio();
       if (audio) {
         transcriber.setModel(audio[1]);
@@ -138,6 +149,7 @@
 <ContextMenu />
 <UpdateDialog />
 <SpeechDialog />
+<SimilarDialog />
 
 <style>
   :global(:root) {

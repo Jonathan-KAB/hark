@@ -60,7 +60,7 @@ After that, Hark keeps itself up to date. It checks for a new version once a day
 
 ## Windows and Linux (preview)
 
-[`desktop/`](desktop) is Hark for Windows and Linux. It opens and saves the same `.hark` projects, so you can code on any system. It transcribes recordings on the computer with Whisper (nothing is uploaded), plays them back with the spoken word highlighted, and imports Word, OpenDocument, PDF and text files. It has coding, code groups, code and group pages, the overview, editing and CSV export. Download the installer for your system from [the website](https://jonathan-kab.github.io/hark/#download) or the latest release. Once a day it checks for a new version and offers the right installer for your system (**☰ → Check for Updates…**). See [desktop/README.md](desktop/README.md).
+[`desktop/`](desktop) is Hark for Windows and Linux. It opens and saves the same `.hark` projects, so you can code on any system. It transcribes recordings on the computer with Whisper (nothing is uploaded), plays them back with the spoken word highlighted, and imports Word, OpenDocument, PDF and text files. It has coding, code groups, code and group pages, the overview, editing, labelling speakers, code all search matches, similar passages, the Word report and CSV export. Download the installer for your system from [the website](https://jonathan-kab.github.io/hark/#download) or the latest release. Once a day it checks for a new version and offers the right installer for your system (**☰ → Check for Updates…**). See [desktop/README.md](desktop/README.md).
 
 ## Build from source
 

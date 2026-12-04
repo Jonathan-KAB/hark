@@ -10,6 +10,7 @@ A preview of Hark for Windows and Linux. It opens and saves the same `.hark` pro
 - **Code:** highlight words, press **Ctrl+K**, type a code and press **Enter**. Recent codes appear as one-click buttons next to the highlighted words.
 - **Label who's speaking:** press **Ctrl+1** to mark a passage as Speaker 1 and move to the next, **Ctrl+2** for Speaker 2, and so on. Shift-click to select a run of passages and label them together. If a new speaker starts mid-passage, click where they start, press **Ctrl+Alt+K** to split, and label the new half. Rename speakers in the inspector.
 - **Code all search matches:** search (**Ctrl+F**), then **Code All Matches…** codes every sentence containing the word, across all documents.
+- **Similar passages:** on a code's page, **Find Similar** lists passages that read like its quotations but aren't coded with it yet, found by meaning rather than matching words. It uses a small sentence model that runs on this computer. The first time, Hark asks which one to download: **English** (91 MB) or **Many languages** (480 MB, over 50 languages). Change it under **☰ → Similar Passages Model…**.
 - **Group codes into themes:** each code and group has its own page with a definition or description, and every quotation, with *Show in Context*.
 - **Overview:** your codebook and a code-by-document table, with a subtotal for each group.
 - **Edit passages:** change the text (codes stay on their words), and split, merge, insert and delete passages. **Ctrl+Z** undoes any change.
@@ -44,7 +45,7 @@ In the code picker, ↑ and ↓ choose a code and Enter applies it. Merging, ins
 
 - Recording a meeting live, and telling speakers apart automatically.
 - Using the graphics card for transcription. It runs on the processor, so a long interview takes a while with the larger models.
-- AI summaries and similar-passage search from the Mac app.
+- AI summaries, code suggestions and key terms from the Mac app.
 
 ## Install
 
