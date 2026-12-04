@@ -165,3 +165,31 @@ test("insert and delete passages", () => {
   assert.equal(doc.segments.length, 2);
   assert.equal(p.quotations.length, 0, "deleting a passage removes its quotations");
 });
+
+test("speakers are numbered in the order they first speak, and number keys add the next one", () => {
+  const p = core.emptyProject();
+  const doc = core.addDocument(p, "call", "/tmp/call.txt", ["One", "Two", "Three", "Four"].map((text) => ({ text, speaker: "", page: null })));
+  assert.deepEqual(core.speakersIn(doc), []);
+  assert.equal(core.speakerForKey(doc, 1), "Speaker 1");
+  assert.equal(core.speakerForKey(doc, 2), null, "a skipped number makes no speaker");
+  core.setSpeakers(p, [doc.segments[1].id], "Interviewer");
+  core.setSpeakers(p, [doc.segments[2].id, doc.segments[3].id], "Speaker 2");
+  assert.deepEqual(core.speakersIn(doc), ["Interviewer", "Speaker 2"]);
+  assert.equal(core.speakerForKey(doc, 2), "Speaker 2");
+  assert.equal(core.speakerForKey(doc, 3), "Speaker 3");
+  core.setSpeakers(p, [doc.segments[1].id], "Speaker 2");
+  assert.equal(core.speakerForKey(doc, 2), "Speaker 3", "a new speaker's name doesn't repeat one in use");
+  core.setSpeakers(p, [doc.segments[3].id], " ");
+  assert.equal(doc.segments[3].speaker, "", "a speaker can be cleared");
+  assert.equal(JSON.parse(core.serializeProject(p)).documents[0].segments[3].speaker, undefined, "an empty speaker isn't saved");
+});
+
+test("splits land on word boundaries, at the click or the playhead", () => {
+  const seg: core.Segment = { id: "S", start: 0, end: 4, text: "Hello there my friend",
+    words: [{ w: "Hello", s: 0, e: 1 }, { w: "there", s: 1, e: 2 }, { w: "my", s: 2, e: 3 }, { w: "friend", s: 3, e: 4 }] };
+  assert.equal(core.wordStart(seg.text, 8), 6, "mid-word snaps to the word's start");
+  assert.equal(core.wordStart(seg.text, 6), 6, "a word's start stays put");
+  assert.equal(core.splitOffsetAt(seg, 2.1), seg.text.indexOf("friend"), "the playhead splits before the next word");
+  assert.equal(core.splitOffsetAt(seg, 0.05), null, "not at the very start");
+  assert.equal(core.splitOffsetAt(seg, 9), null, "not outside the passage");
+});

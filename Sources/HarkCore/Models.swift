@@ -171,6 +171,28 @@ public struct Document: Identifiable, Hashable, Codable, Sendable {
     }
 
     public var duration: Double { segments.last?.end ?? 0 }
+
+    /// The document's speakers, in the order they first speak. Speaker 1 is pressed with ⌘1.
+    public var speakers: [String] {
+        var seen = Set<String>()
+        return segments.compactMap { s in
+            guard !s.speaker.isEmpty, seen.insert(s.speaker).inserted else { return nil }
+            return s.speaker
+        }
+    }
+
+    /// The speaker a number key labels passages with: an existing speaker, or for the next
+    /// number up, a new one ("Speaker 3"). Nil for a number further on, so a skipped number
+    /// doesn't make a speaker whose number won't match its place in the list.
+    public func speakerForKey(_ n: Int) -> String? {
+        let list = speakers
+        guard n >= 1 else { return nil }
+        if n <= list.count { return list[n - 1] }
+        guard n == list.count + 1 else { return nil }
+        var name = "Speaker \(n)", k = n
+        while list.contains(name) { k += 1; name = "Speaker \(k)" }
+        return name
+    }
 }
 
 /// What a `.hark` project file stores.

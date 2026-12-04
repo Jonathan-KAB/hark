@@ -9,23 +9,32 @@
   const seg = $derived(found?.seg);
   const quotes = $derived(seg ? core.quotationsIn(p, seg.id).sort((a, b) => a.location - b.location) : []);
   const isLast = $derived(found ? found.index + 1 >= found.doc.segments.length : true);
+  const ids = $derived(app.selectedSegIDs);
+  const doc = $derived(app.currentDoc);
+  const speakers = $derived(doc ? core.speakersIn(doc) : []);
+  /** The selected passages' speaker if they share one, otherwise "". */
+  const common = $derived.by(() => {
+    const names = new Set(doc?.segments.filter((s) => ids.includes(s.id)).map((s) => s.speaker ?? ""));
+    return names.size === 1 ? [...names][0] : "";
+  });
 
   let textArea = $state<HTMLTextAreaElement>();
   let draft = $state("");
   let speakerDraft = $state("");
   // Keep the drafts in step with the selected passage.
-  $effect(() => { draft = seg?.text ?? ""; speakerDraft = seg?.speaker ?? ""; });
+  $effect(() => { draft = seg?.text ?? ""; });
+  $effect(() => { speakerDraft = common; });
 
   function commitText() {
     if (seg && draft !== seg.text) app.edit((p) => core.setText(p, seg.id, draft));
   }
 
   function commitSpeaker(everywhere: boolean) {
-    if (!seg || !found) return;
-    const old = seg.speaker ?? "", next = speakerDraft.trim();
+    if (!doc || !ids.length) return;
+    const old = common, next = speakerDraft.trim();
     if (next === old) return;
-    if (everywhere && old && next) app.edit((p) => core.renameSpeaker(p, found.doc.id, old, next));
-    else app.edit(() => { seg.speaker = next; });
+    if (everywhere && old && next) app.edit((p) => core.renameSpeaker(p, doc.id, old, next));
+    else app.setSpeaker(next, ids);
   }
 
   function split() {
@@ -39,7 +48,42 @@
   }
 </script>
 
-{#if seg && found}
+{#snippet speakerSection()}
+  <section>
+    <div class="section-title">Speaker</div>
+    <input bind:value={speakerDraft} placeholder={ids.length > 1 && !common ? "Several speakers" : "No speaker"}
+           onkeydown={(e) => { if (e.key === "Enter") commitSpeaker(false); }} onblur={() => commitSpeaker(false)} />
+    {#if common && speakerDraft.trim() && speakerDraft.trim() !== common}
+      <button class="wide" onmousedown={(e) => e.preventDefault()} onclick={() => commitSpeaker(true)}>
+        Rename “{common}” everywhere in this document
+      </button>
+    {/if}
+    {#each speakers as name, i (name)}
+      <button class="speaker" class:current={name === common} onclick={() => app.setSpeaker(name, ids)}>
+        <span class="name">{name}</span>{#if i < 9}<span class="key">{mod}{i + 1}</span>{/if}
+      </button>
+    {/each}
+    <p class="hint">
+      {#if !speakers.length}
+        Press {mod}1 to label this passage Speaker 1 and move to the next; {mod}2 for Speaker 2. Rename them here afterwards.
+      {:else}
+        {mod}1{speakers.length > 1 ? `–${mod}${Math.min(speakers.length, 9)}` : ""} label the passage and move to the next.
+        {#if speakers.length < 9}{mod}{speakers.length + 1} adds a speaker.{/if}
+        Shift-click to select several passages.
+      {/if}
+    </p>
+  </section>
+{/snippet}
+
+{#if ids.length > 1 && doc}
+  <div class="insp">
+    <section>
+      <strong>{ids.length} passages selected</strong>
+      <p class="hint">Shift-click another passage to change the run, or click one passage to go back.</p>
+    </section>
+    {@render speakerSection()}
+  </div>
+{:else if seg && found}
   <div class="insp">
     <section>
       <div class="section-title">Quotations</div>
@@ -79,21 +123,12 @@
       </section>
     {/if}
 
-    <section>
-      <div class="section-title">Speaker</div>
-      <input bind:value={speakerDraft} placeholder="No speaker"
-             onkeydown={(e) => { if (e.key === "Enter") commitSpeaker(false); }} onblur={() => commitSpeaker(false)} />
-      {#if seg.speaker && speakerDraft.trim() && speakerDraft.trim() !== seg.speaker}
-        <button class="wide" onmousedown={(e) => e.preventDefault()} onclick={() => commitSpeaker(true)}>
-          Rename “{seg.speaker}” everywhere in this document
-        </button>
-      {/if}
-    </section>
+    {@render speakerSection()}
 
     <section>
       <div class="section-title">Text</div>
       <textarea bind:this={textArea} bind:value={draft} rows="6" onblur={commitText}></textarea>
-      <p class="hint">Codes stay on their words when you edit. Put the cursor where the passage should break and choose Split.</p>
+      <p class="hint">Codes stay on their words when you edit. Put the cursor where the passage should break and choose Split, or in the document click where it should break and press {mod}{isMac ? "⌥" : "Alt+"}K.</p>
     </section>
 
     <section>
@@ -133,5 +168,9 @@
   .hint { font-size: 12px; color: var(--text-3); margin: 0; }
   .actions button { text-align: left; }
   .danger { color: var(--danger); }
+  .speaker { display: flex; align-items: center; gap: 8px; text-align: left; }
+  .speaker .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .speaker.current { border-color: var(--accent); background: var(--accent-soft); }
+  .key { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
   .empty { padding: 24px 18px; font-size: 13px; color: var(--text-2); }
 </style>

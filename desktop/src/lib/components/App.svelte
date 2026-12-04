@@ -90,14 +90,18 @@
     if (k === "n" && !e.altKey) return run(() => app.newProject());
     if (k === "i" && !e.altKey) return run(() => app.importFiles());
     if (k === "i" && e.altKey) return run(() => (app.showInspector = !app.showInspector));
+    // Speakers: Ctrl+1–9 label the passage and move on; they work while typing in the inspector too.
+    const digit = /^Digit([1-9])$/.exec(e.code);
+    if (digit && !e.altKey && !e.shiftKey && app.currentDoc) return run(() => app.labelSpeaker(Number(digit[1])));
+    if (e.code === "KeyK" && e.altKey && !inField) return run(() => app.splitHere());
     if (k === "k") return run(() => app.openPicker());
     if (k === "0") return run(() => app.open({ kind: "overview" }));
     if (k === "p") return run(() => player.toggle());
     if (inField) return; // let fields undo their own typing and move their own cursor
     if (k === "z") return run(() => (e.shiftKey ? app.redo() : app.undo()));
     if (k === "y") return run(() => app.redo());
-    if (e.key === "ArrowUp" && e.altKey) return run(() => app.moveSelection(-1));
-    if (e.key === "ArrowDown" && e.altKey) return run(() => app.moveSelection(1));
+    if (e.key === "ArrowUp" && e.altKey) return run(() => (e.shiftKey ? app.extendSelectionBy(-1) : app.moveSelection(-1)));
+    if (e.key === "ArrowDown" && e.altKey) return run(() => (e.shiftKey ? app.extendSelectionBy(1) : app.moveSelection(1)));
     if (e.key === "ArrowLeft" && e.altKey && player.ready) return run(() => player.skip(-5));
     if (e.key === "ArrowRight" && e.altKey && player.ready) return run(() => player.skip(5));
   }

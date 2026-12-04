@@ -59,7 +59,12 @@ final class ProjectModel {
 
     // MARK: Navigation & selection
     var selection: SidebarItem?
-    var selectedSegmentID: UUID?
+    /// The passage being edited. Moving it also drops any range of passages selected with Shift.
+    var selectedSegmentID: UUID? {
+        didSet { if oldValue != selectedSegmentID { selectionEndID = nil } }
+    }
+    /// With Shift-click: the other end of a run of selected passages (for labelling speakers).
+    var selectionEndID: UUID?
     var selectedQuotationID: UUID?
     /// Text selected inside the passage being edited (UTF-16 range).
     var textSelection: NSRange?
@@ -190,13 +195,18 @@ final class ProjectModel {
             .compactMap { code($0)?.name }
     }
 
+    /// A document's speakers, in the order they first speak (the order of ⌘1, ⌘2…).
     func speakers(in docID: UUID?) -> [String] {
-        guard let docID, let doc = document(docID) else { return [] }
-        var seen = Set<String>()
-        return doc.segments.compactMap { s in
-            guard !s.speaker.isEmpty, seen.insert(s.speaker).inserted else { return nil }
-            return s.speaker
-        }
+        docID.flatMap(document)?.speakers ?? []
+    }
+
+    /// The selected passages, in document order: one, or a run made with Shift-click.
+    var selectedSegmentIDs: [UUID] {
+        guard let first = selectedSegmentID else { return [] }
+        let list = visibleSegments
+        guard let end = selectionEndID, let a = list.firstIndex(where: { $0.id == first }),
+              let b = list.firstIndex(where: { $0.id == end }) else { return [first] }
+        return list[min(a, b)...max(a, b)].map(\.id)
     }
 
     /// A document that's still being transcribed or recorded can't be restructured.

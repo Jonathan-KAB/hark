@@ -109,6 +109,75 @@ extension ProjectModel {
         }
     }
 
+    /// Labels several passages at once (a Shift-click run), as one undo step.
+    func setSpeaker(_ speaker: String, forPassages ids: [UUID]) {
+        guard ids.count > 1 else {
+            if let id = ids.first { setSpeaker(speaker, for: id) }
+            return
+        }
+        guard let (d, _) = locate(ids[0]) else { return }
+        let targets = Set(ids)
+        guard documents[d].segments.contains(where: { targets.contains($0.id) && $0.speaker != speaker }) else { return }
+        typingCheckpoint("speaker-\(ids[0])-\(ids.count)", "Change Speaker", doc: documents[d].id)
+        for s in documents[d].segments.indices where targets.contains(documents[d].segments[s].id) {
+            documents[d].segments[s].speaker = speaker
+        }
+    }
+
+    /// The passages a speaker shortcut labels: the selection, or while playing with nothing
+    /// selected, the passage being heard.
+    var speakerTargets: [UUID] {
+        let ids = selectedSegmentIDs
+        if !ids.isEmpty { return ids }
+        return activeSegmentID.map { [$0] } ?? []
+    }
+
+    /// ⌘1–⌘9: label the selected passages with the document's nth speaker (the next number
+    /// up starts a new speaker), then move on to the next passage, ready for the next label.
+    func labelSpeaker(key n: Int) {
+        guard let doc = currentDocument else { return }
+        let targets = speakerTargets
+        guard !targets.isEmpty else {
+            notice = Notice(text: "Select a passage to label who's speaking.")
+            return
+        }
+        guard let name = doc.speakerForKey(n) else {
+            let next = doc.speakers.count + 1
+            notice = Notice(text: "This document has \(doc.speakers.count) speaker\(doc.speakers.count == 1 ? "" : "s"). Press ⌘\(next) to add speaker \(next).")
+            return
+        }
+        textCheckpointKey = nil   // each press is its own undo step
+        setSpeaker(name, forPassages: targets)
+        textCheckpointKey = nil
+        guard selectedSegmentID != nil else { return }   // labelling what's playing: stay with the recording
+        let list = visibleSegments
+        if let last = targets.last, let i = list.firstIndex(where: { $0.id == last }), i + 1 < list.count {
+            // Set directly rather than select(), so the recording doesn't jump.
+            selectedSegmentID = list[i + 1].id
+            selectedQuotationID = nil
+            textSelection = nil
+        } else {
+            selectionEndID = nil
+        }
+    }
+
+    /// Shift-click: select every passage from the selected one to this one.
+    func extendSelection(to segID: UUID) {
+        guard let anchor = selectedSegmentID else { select(segID); return }
+        guard segID != anchor else { selectionEndID = nil; return }
+        selectionEndID = segID
+        textSelection = nil
+        selectedQuotationID = nil
+    }
+
+    /// ⇧⌥⌘↑ / ⇧⌥⌘↓: grow or shrink the run of selected passages.
+    func extendSelection(by offset: Int) {
+        let list = visibleSegments
+        guard let anchor = selectedSegmentID,
+              let i = list.firstIndex(where: { $0.id == (selectionEndID ?? anchor) }) else { selectAdjacent(offset); return }
+        extendSelection(to: list[max(0, min(list.count - 1, i + offset))].id)
+    }
+
     func setNote(_ memo: String, for segID: UUID) {
         guard let (d, s) = locate(segID), documents[d].segments[s].memo != memo else { return }
         typingCheckpoint("note-\(segID)", "Edit Note", doc: documents[d].id)

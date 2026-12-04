@@ -8,10 +8,21 @@ struct Inspector: View {
     @Environment(ProjectModel.self) private var model
 
     var body: some View {
-        if let doc = model.currentDocument, let seg = model.selectedSegment {
+        let ids = model.selectedSegmentIDs
+        if let doc = model.currentDocument, ids.count > 1 {
+            Form {
+                Section {
+                    Text("\(ids.count) passages selected").font(.headline)
+                    Text("Shift-click another passage to change the run, or click one passage to go back.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                SpeakerSection(document: doc, ids: ids)
+            }
+            .formStyle(.grouped)
+        } else if let doc = model.currentDocument, let seg = model.selectedSegment {
             Form {
                 QuotationsSection(segment: seg)
-                SpeakerSection(document: doc, segment: seg)
+                SpeakerSection(document: doc, ids: [seg.id])
                 if doc.kind == .transcript {
                     TimingSection(segment: seg)
                 }
@@ -181,37 +192,52 @@ struct QuotationCard: View {
 private struct SpeakerSection: View {
     @Environment(ProjectModel.self) private var model
     let document: Document
-    let segment: Segment
+    /// The passages being labelled: one, or a Shift-click run.
+    let ids: [UUID]
+
+    /// The passages' speaker if they share one, otherwise empty.
+    private var current: String {
+        let names = Set(document.segments.filter { ids.contains($0.id) }.map(\.speaker))
+        return names.count == 1 ? names.first! : ""
+    }
 
     var body: some View {
-        Section("Speaker") {
-            HStack {
-                TextField("Speaker", text: Binding(get: { segment.speaker },
-                                                   set: { model.setSpeaker($0, for: segment.id) }),
-                          prompt: Text("Unnamed"))
-                    .labelsHidden()
-                let speakers = model.speakers(in: document.id)
-                if !speakers.isEmpty {
-                    Menu {
-                        Section("Set speaker") {
-                            ForEach(speakers, id: \.self) { name in
-                                Button(name) { model.setSpeaker(name, for: segment.id) }
-                            }
-                        }
-                        if !segment.speaker.isEmpty {
-                            Section {
-                                Button("Rename “\(segment.speaker)” Everywhere…") {
-                                    renameEverywhere(segment.speaker)
-                                }
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "person.2")
+        let speakers = document.speakers
+        Section {
+            TextField("Speaker", text: Binding(get: { current },
+                                               set: { model.setSpeaker($0, forPassages: ids) }),
+                      prompt: Text(ids.count > 1 && current.isEmpty ? "Several speakers" : "Unnamed"))
+                .labelsHidden()
+            ForEach(Array(speakers.prefix(9).enumerated()), id: \.element) { i, name in
+                Button {
+                    model.setSpeaker(name, forPassages: ids)
+                    model.textCheckpointKey = nil
+                } label: {
+                    HStack {
+                        Image(systemName: name == current ? "person.fill" : "person")
+                            .foregroundStyle(name == current ? Color.accentColor : .secondary)
+                            .frame(width: 18)
+                        Text(name).lineLimit(1)
+                        Spacer()
+                        Text("⌘\(i + 1)").foregroundStyle(.tertiary).monospacedDigit()
                     }
-                    .menuIndicator(.hidden)
-                    .fixedSize()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Rename “\(name)” Everywhere…") { renameEverywhere(name) }
                 }
             }
+        } header: {
+            Text("Speaker")
+        } footer: {
+            Text(speakers.isEmpty
+                 ? "Press ⌘1 to label this passage Speaker 1 and move to the next; ⌘2 for Speaker 2. Rename them here afterwards."
+                 : speakers.count < 9
+                 ? "⌘1–⌘\(min(speakers.count, 9)) label the passage and move to the next. ⌘\(speakers.count + 1) adds a speaker. Shift-click to select several passages. Right-click a speaker to rename it."
+                 : "⌘1–⌘9 label the passage and move to the next. Shift-click to select several passages. Right-click a speaker to rename it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 

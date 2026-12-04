@@ -336,6 +336,47 @@ export function renameSpeaker(p: ProjectFile, docID: string, from: string, to: s
   for (const s of doc.segments) if ((s.speaker ?? "") === from) s.speaker = to.trim();
 }
 
+/** A document's speakers, in the order they first speak. Speaker 1 is pressed with Ctrl+1. */
+export function speakersIn(doc: Doc): string[] {
+  return [...new Set(doc.segments.map((s) => s.speaker ?? "").filter(Boolean))];
+}
+
+/** The speaker a number key labels passages with: an existing speaker, or for the next number
+ *  up, a new one ("Speaker 3"). Null further on, so a skipped number doesn't make a speaker
+ *  whose number won't match its place in the list. Same rule as the Mac (Models.swift). */
+export function speakerForKey(doc: Doc, n: number): string | null {
+  const list = speakersIn(doc);
+  if (n < 1) return null;
+  if (n <= list.length) return list[n - 1];
+  if (n !== list.length + 1) return null;
+  let k = n;
+  while (list.includes(`Speaker ${k}`)) k++;
+  return `Speaker ${k}`;
+}
+
+/** Labels several passages at once. */
+export function setSpeakers(p: ProjectFile, segIDs: string[], speaker: string) {
+  const ids = new Set(segIDs);
+  for (const d of p.documents) for (const s of d.segments) if (ids.has(s.id)) s.speaker = speaker.trim();
+}
+
+/** The start of the word around a UTF-16 offset, so a click mid-word splits before the word. */
+export function wordStart(text: string, at: number): number {
+  while (at > 0 && /[\p{L}\p{N}'’-]/u.test(text[at - 1]) && /[\p{L}\p{N}'’-]/u.test(text[at] ?? "")) at--;
+  return at;
+}
+
+/** Where to split a passage so the second half starts with the word being spoken at `t`
+ *  (keeping a word on each side), as a UTF-16 offset. Null if `t` isn't inside it. */
+export function splitOffsetAt(seg: Segment, t: number): number | null {
+  if (!(t > seg.start + 0.1 && t < seg.end - 0.1)) return null;
+  const words = timedWords(seg);
+  if (words.length < 2) return null;
+  let i = words.findIndex((w) => w.start >= t - 0.02);
+  if (i < 0) i = words.length - 1;
+  return words[Math.max(1, Math.min(words.length - 1, i))].from;
+}
+
 // ── Analysis ─────────────────────────────────────────────────────────────
 
 /** Text runs of a passage, each with the quotations covering it, for tinting. */

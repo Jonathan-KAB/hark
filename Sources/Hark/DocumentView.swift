@@ -194,10 +194,12 @@ struct PassageList: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     let segments = model.visibleSegments
                     let hasCodes = !model.quotations(inDocument: document.id).isEmpty
+                    let run = model.selectionEndID == nil ? [] : Set(model.selectedSegmentIDs)
                     ForEach(Array(segments.enumerated()), id: \.element.id) { index, seg in
                         PassageRow(document: document, segment: seg, index: index,
                                    isActive: seg.id == model.activeSegmentID,
                                    isSelected: seg.id == model.selectedSegmentID,
+                                   isInRun: run.contains(seg.id),
                                    hasCodes: hasCodes)
                             .id(seg.id)
                     }
@@ -276,6 +278,8 @@ struct PassageRow: View {
     let index: Int
     let isActive: Bool
     let isSelected: Bool
+    /// Part of a run of passages selected with Shift-click.
+    var isInRun = false
     var hasCodes = true
 
     var body: some View {
@@ -313,7 +317,9 @@ struct PassageRow: View {
                     Text(highlighted(quotes))
                         .tint(.primary)   // words are links (click to play); keep them looking like text
                         .environment(\.openURL, OpenURLAction { url in
-                            if url.scheme == "hark-word", let t = Double(url.host() ?? "") {
+                            if NSEvent.modifierFlags.contains(.shift) {
+                                model.extendSelection(to: segment.id)
+                            } else if url.scheme == "hark-word", let t = Double(url.host() ?? "") {
                                 model.playWord(segment.id, at: t)
                             }
                             return .handled
@@ -343,13 +349,20 @@ struct PassageRow: View {
         .padding(.horizontal, 6)
         .background {
             RoundedRectangle(cornerRadius: 8)
-                .fill(Color.accentColor.opacity(isSelected ? 0.10 : isActive ? 0.08 : 0))
+                .fill(Color.accentColor.opacity(isSelected || isInRun ? 0.10 : isActive ? 0.08 : 0))
         }
         .overlay {
-            if isSelected { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor.opacity(0.45)) }
+            if isSelected || isInRun { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor.opacity(0.45)) }
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { model.select(segment.id) })
+        .simultaneousGesture(TapGesture().onEnded {
+            if NSEvent.modifierFlags.contains(.shift) {
+                // Shift inside the passage being edited extends the text selection instead.
+                if !isSelected { model.extendSelection(to: segment.id) }
+            } else {
+                model.select(segment.id)
+            }
+        })
         .contextMenu { PassageMenu(document: document, segment: segment) }
     }
 
@@ -477,8 +490,17 @@ struct PassageMenu: View {
             Button("Play from Here") { model.play(segment) }.disabled(!model.hasMedia)
         }
         Menu("Speaker") {
-            ForEach(model.speakers(in: document.id), id: \.self) { name in
-                Button(name) { model.setSpeaker(name, for: segment.id) }
+            // Right-clicking inside a Shift-click run labels the whole run.
+            let run = model.selectedSegmentIDs
+            let ids = run.contains(segment.id) ? run : [segment.id]
+            ForEach(document.speakers, id: \.self) { name in
+                Button(name) { model.setSpeaker(name, forPassages: ids); model.textCheckpointKey = nil }
+            }
+            if let next = document.speakerForKey(document.speakers.count + 1) {
+                Button("New: \(next)") { model.setSpeaker(next, forPassages: ids); model.textCheckpointKey = nil }
+            }
+            if ids.contains(where: { id in document.segments.contains { $0.id == id && !$0.speaker.isEmpty } }) {
+                Button("No Speaker") { model.setSpeaker("", forPassages: ids); model.textCheckpointKey = nil }
             }
             Divider()
             Button("Edit in Inspector") {

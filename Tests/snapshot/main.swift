@@ -110,6 +110,9 @@ import SwiftUI
     m.select(m.documents[0].segments[1].id)
     await part(Sidebar(), m, "6-sidebar", out, width: 260, height: 600)
     await part(Inspector(), m, "7-inspector", out, width: 320, height: 760)
+    m.extendSelection(to: m.documents[0].segments[3].id)
+    await render(window, "2b-speaker-run", out)
+    await part(Inspector(), m, "7b-inspector-run", out, width: 320, height: 500)
     m.selectedSegmentID = nil
     await part(Inspector(), m, "8-inspector-empty", out, width: 320, height: 500)
     m.select(m.documents[0].segments[1].id)

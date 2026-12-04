@@ -103,6 +103,46 @@ import Foundation
   m.undoManager = nil
   m.pickerGroupID = nil
 
+  print("Labelling speakers")
+  do {
+    let s = ProjectModel()
+    let um = UndoManager(); um.groupsByEvent = false; s.undoManager = um
+    let segs = (0..<6).map { Segment(start: Double($0 * 5), end: Double($0 * 5 + 5), text: "Line \($0)") }
+    let doc = Document(name: "Untitled call", kind: .transcript, segments: segs)
+    s.documents = [doc]
+    s.selection = .document(doc.id); s.selectionDidChange()
+    let ids = segs.map(\.id)
+    check(doc.speakerForKey(1) == "Speaker 1" && doc.speakerForKey(2) == nil, "⌘1 starts Speaker 1; a skipped number does nothing")
+    s.select(ids[0])
+    um.beginUndoGrouping(); s.labelSpeaker(key: 1); um.endUndoGrouping()
+    check(s.segment(ids[0])?.speaker == "Speaker 1" && s.selectedSegmentID == ids[1], "⌘1 labels the passage and moves to the next")
+    um.beginUndoGrouping(); s.labelSpeaker(key: 2); um.endUndoGrouping()
+    check(s.segment(ids[1])?.speaker == "Speaker 2" && s.selectedSegmentID == ids[2], "⌘2 adds Speaker 2")
+    s.labelSpeaker(key: 5)
+    check(s.segment(ids[2])?.speaker == "" && s.notice != nil && s.selectedSegmentID == ids[2], "⌘5 with two speakers explains instead of labelling")
+    s.extendSelection(to: ids[4])
+    check(s.selectedSegmentIDs == [ids[2], ids[3], ids[4]], "Shift-click selects a run of passages")
+    s.extendSelection(by: 1)
+    check(s.selectedSegmentIDs == Array(ids[2...5]), "⇧⌥⌘↓ grows the run")
+    s.extendSelection(by: -1)
+    um.beginUndoGrouping(); s.labelSpeaker(key: 1); um.endUndoGrouping()
+    check([2, 3, 4].allSatisfy { s.segment(ids[$0])?.speaker == "Speaker 1" } && s.segment(ids[5])?.speaker == "",
+          "a speaker key labels the whole run")
+    check(s.selectedSegmentID == ids[5] && s.selectionEndID == nil, "…then moves past it, back to one passage")
+    um.undo()
+    check([2, 3, 4].allSatisfy { s.segment(ids[$0])?.speaker == "" } && s.segment(ids[1])?.speaker == "Speaker 2",
+          "labelling a run is one undo step")
+    um.undo()
+    check(s.segment(ids[1])?.speaker == "" && s.segment(ids[0])?.speaker == "Speaker 1", "each key press is its own undo step")
+    s.select(ids[0])
+    s.extendSelection(to: ids[3])
+    s.select(ids[1])
+    check(s.selectedSegmentIDs == [ids[1]], "a plain click ends the run")
+    um.beginUndoGrouping(); s.renameSpeaker("Speaker 1", to: "Interviewer", in: doc.id); um.endUndoGrouping()
+    check(s.document(doc.id)?.speakers == ["Interviewer"] && s.document(doc.id)?.speakerForKey(1) == "Interviewer",
+          "renamed speakers keep their number")
+  }
+
   print("Save, reload, migrate")
   let url = URL(fileURLWithPath: "\(dir)/test.hark")
   try? FileManager.default.removeItem(at: url)
