@@ -16,7 +16,8 @@ export type Page =
 export type PickerTarget =
   | { kind: "selection"; segID: string; location: number; length: number }
   | { kind: "passage"; segID: string }
-  | { kind: "quotation"; id: string };
+  | { kind: "quotation"; id: string }
+  | { kind: "search"; term: string };
 
 export type Appearance = "system" | "light" | "dark";
 
@@ -43,6 +44,8 @@ class App {
   notice = $state<{ text: string; error?: boolean } | null>(null);
   busy = $state(false);
   appearance = $state<Appearance>("system");
+  /** The search field: filters the open document's passages; "Code All Matches" codes every sentence. */
+  searchText = $state("");
   /** Set to scroll a passage into view; DocumentView clears it. */
   reveal = $state<string | null>(null);
 
@@ -70,14 +73,21 @@ class App {
     return this.selectedSegID ? core.findSegment(this.project, this.selectedSegID) : undefined;
   }
 
-  /** The selected passages in document order: one, or a run made with Shift-click. */
+  /** The open document's passages that match the search (all of them with no search). */
+  get visibleSegments(): core.Segment[] {
+    const doc = this.currentDoc;
+    if (!doc) return [];
+    return this.searchText.trim() ? doc.segments.filter((s) => core.passageMatches(s, this.searchText)) : doc.segments;
+  }
+
+  /** The selected passages in document order: one, or a run made with Shift-click (of the passages shown). */
   get selectedSegIDs(): string[] {
-    const doc = this.currentDoc, first = this.selectedSegID;
+    const list = this.visibleSegments, first = this.selectedSegID;
     if (!first) return [];
-    const a = doc?.segments.findIndex((s) => s.id === first) ?? -1;
-    const b = this.rangeEndID ? doc?.segments.findIndex((s) => s.id === this.rangeEndID) ?? -1 : -1;
-    if (!doc || a < 0 || b < 0) return [first];
-    return doc.segments.slice(Math.min(a, b), Math.max(a, b) + 1).map((s) => s.id);
+    const a = list.findIndex((s) => s.id === first);
+    const b = this.rangeEndID ? list.findIndex((s) => s.id === this.rangeEndID) : -1;
+    if (a < 0 || b < 0) return [first];
+    return list.slice(Math.min(a, b), Math.max(a, b) + 1).map((s) => s.id);
   }
 
   /** The passage being heard, while the open document's recording plays or is paused part-way. */
@@ -174,6 +184,7 @@ class App {
     this.selectedSegID = this.selectedQuoteID = this.rangeEndID = null;
     this.selection = null;
     this.caret = null;
+    this.searchText = "";
     this.recentCodeIDs = [];
     this.page = p.documents.length ? { kind: "document", id: p.documents[0].id } : { kind: "overview" };
     os.setTitle(`${this.title} — Hark`);
@@ -275,10 +286,10 @@ class App {
 
   /** Shift+Alt+Ctrl+↑/↓: grow or shrink the run of selected passages. */
   extendSelectionBy(delta: number) {
-    const doc = this.currentDoc;
-    const i = doc?.segments.findIndex((s) => s.id === (this.rangeEndID ?? this.selectedSegID)) ?? -1;
-    if (!doc || i < 0) { this.moveSelection(delta); return; }
-    const end = doc.segments[Math.max(0, Math.min(doc.segments.length - 1, i + delta))];
+    const list = this.visibleSegments;
+    const i = list.findIndex((s) => s.id === (this.rangeEndID ?? this.selectedSegID));
+    if (i < 0) { this.moveSelection(delta); return; }
+    const end = list[Math.max(0, Math.min(list.length - 1, i + delta))];
     this.extendSelection(end.id);
     this.reveal = end.id;
   }
@@ -291,10 +302,10 @@ class App {
   }
 
   moveSelection(delta: number) {
-    const doc = this.currentDoc;
-    if (!doc?.segments.length) return;
-    const i = doc.segments.findIndex((s) => s.id === this.selectedSegID);
-    const next = doc.segments[Math.max(0, Math.min(doc.segments.length - 1, i < 0 ? 0 : i + delta))];
+    const list = this.visibleSegments;
+    if (!list.length) return;
+    const i = list.findIndex((s) => s.id === this.selectedSegID);
+    const next = list[Math.max(0, Math.min(list.length - 1, i < 0 ? 0 : i + delta))];
     this.selectSegment(next.id);
     this.reveal = next.id;
   }
@@ -330,8 +341,9 @@ class App {
     }
     this.setSpeaker(name, ids);
     if (!this.selectedSegID) return; // labelling what's playing: stay with the recording
-    const last = doc.segments.findIndex((s) => s.id === ids[ids.length - 1]);
-    const next = doc.segments[last + 1];
+    const list = this.visibleSegments;
+    const last = list.findIndex((s) => s.id === ids[ids.length - 1]);
+    const next = list[last + 1];
     if (next) { this.selectSegment(next.id); this.reveal = next.id; }
     else this.rangeEndID = null;
   }
@@ -376,7 +388,10 @@ class App {
     const p = this.project;
     const code = "id" in nameOrID ? core.findCode(p, nameOrID.id)! : core.codeNamed(p, nameOrID.name, this.pickerGroupID ?? undefined);
     let q: Quotation | undefined;
-    if (target.kind === "selection") q = core.applyCode(p, target.segID, target.location, target.length, code.id);
+    if (target.kind === "search") {
+      const n = core.autoCode(p, target.term, code.id);
+      this.say(`Coded ${n} sentence${n === 1 ? "" : "s"} containing “${target.term}” as ${code.name}.`);
+    } else if (target.kind === "selection") q = core.applyCode(p, target.segID, target.location, target.length, code.id);
     else if (target.kind === "passage") {
       const seg = core.findSegment(p, target.segID)?.seg;
       if (seg) q = core.applyCode(p, seg.id, 0, seg.text.length, code.id);
@@ -389,6 +404,12 @@ class App {
     this.selection = null;
     if (q) { this.selectedSegID = q.segmentID; this.selectedQuoteID = q.id; }
     window.getSelection()?.removeAllRanges();
+  }
+
+  /** Code All Matches: pick a code for every sentence containing the search term. */
+  beginAutoCode() {
+    const term = this.searchText.trim();
+    if (core.searchMatches(this.project, term).length) this.picker = { kind: "search", term };
   }
 
   newCode() {

@@ -126,6 +126,20 @@ await page.keyboard.press(`${mod}+o`);
 await page.waitForTimeout(200);
 check(await page.locator(".passage").count() === 4 && await page.locator("mark").count() === 3, "reopening restores the project");
 
+// Search, then code every matching sentence
+await page.keyboard.press(`${mod}+f`);
+await page.keyboard.type("colleagues");
+check(await page.locator(".passage").count() === 1, "search shows only the matching passages");
+check((await page.locator(".search-banner").textContent()).includes("1 matching sentence across the project"), "the banner counts matching sentences");
+await page.getByRole("button", { name: "Code All Matches…" }).click();
+check((await page.locator(".picker .subject").textContent()).includes("Every sentence containing “colleagues”"), "the picker says what will be coded");
+await page.keyboard.type("Peer support");
+await page.keyboard.press("Enter");
+check((await page.locator(".passage mark", { hasText: "Nobody explained" }).count()) === 1, "the whole sentence is coded");
+check((await page.locator("footer, .status, [role=status]").first().textContent() ?? "").includes("Coded 1 sentence"), "says how many sentences were coded");
+await page.locator("#search").press("Escape");
+check(await page.locator(".passage").count() === 4, "Escape clears the search");
+
 // Picker and dark mode
 await highlight(1, "first year");
 await page.keyboard.press(`${mod}+k`);

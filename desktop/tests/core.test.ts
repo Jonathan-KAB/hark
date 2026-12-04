@@ -193,3 +193,21 @@ test("splits land on word boundaries, at the click or the playhead", () => {
   assert.equal(core.splitOffsetAt(seg, 0.05), null, "not at the very start");
   assert.equal(core.splitOffsetAt(seg, 9), null, "not outside the passage");
 });
+
+test("code all matches codes each whole sentence containing the term, in every document", () => {
+  const { p, doc } = sample();
+  const other = core.addDocument(p, "notes", "/tmp/notes.txt", [
+    { text: "Colleagues helped. The rota didn't.  Nobody asked my COLLEAGUES either!", speaker: "", page: null },
+  ]);
+  const found = core.searchMatches(p, "colleagues");
+  const text = (m: core.SentenceMatch) => core.findSegment(p, m.segID)!.seg.text.slice(m.location, m.location + m.length);
+  assert.deepEqual(found.map(text), ["I relied on my colleagues 😅 a lot.", "Colleagues helped.", "Nobody asked my COLLEAGUES either!"]);
+  assert.equal(core.searchMatches(p, "c").length, 0, "one letter is too short to search for");
+  const code = core.codeNamed(p, "Peer support");
+  assert.equal(core.autoCode(p, "colleagues", code.id), 3);
+  assert.equal(core.autoCode(p, "colleagues", code.id), 0, "coding again adds nothing");
+  assert.equal(p.quotations.filter((q) => q.documentID === other.id).length, 2);
+  assert.ok(p.quotations.every((q) => q.text === core.findSegment(p, q.segmentID)!.seg.text.slice(q.location, q.location + q.length)));
+  assert.ok(core.passageMatches(doc.segments[0], "INTERVIEWER"), "the speaker is searched too");
+  assert.ok(!core.passageMatches(doc.segments[0], "colleagues"));
+});

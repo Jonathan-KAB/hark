@@ -8,6 +8,8 @@ A preview of Hark for Windows and Linux. It opens and saves the same `.hark` pro
 - **Play back** a transcript: the word being spoken is highlighted, and clicking a word plays from the moment it was said. Transcripts made on a Mac play too, if their recording is next to the project file.
 - **Import** Word (.docx), OpenDocument (.odt), PDF and text files. Each paragraph becomes a passage, and lines like `Interviewer: …` become speakers. The rules are the same as on the Mac, so a file splits the same way on every system.
 - **Code:** highlight words, press **Ctrl+K**, type a code and press **Enter**. Recent codes appear as one-click buttons next to the highlighted words.
+- **Label who's speaking:** press **Ctrl+1** to mark a passage as Speaker 1 and move to the next, **Ctrl+2** for Speaker 2, and so on. Shift-click to select a run of passages and label them together. If a new speaker starts mid-passage, click where they start, press **Ctrl+Alt+K** to split, and label the new half. Rename speakers in the inspector.
+- **Code all search matches:** search (**Ctrl+F**), then **Code All Matches…** codes every sentence containing the word, across all documents.
 - **Group codes into themes:** each code and group has its own page with a definition or description, and every quotation, with *Show in Context*.
 - **Overview:** your codebook and a code-by-document table, with a subtotal for each group.
 - **Edit passages:** change the text (codes stay on their words), and split, merge, insert and delete passages. **Ctrl+Z** undoes any change.
@@ -26,12 +28,16 @@ A preview of Hark for Windows and Linux. It opens and saves the same `.hark` pro
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) | ⌘Z / ⇧⌘Z |
 | Overview | Ctrl+0 | ⌘0 |
 | Previous / next passage | Ctrl+Alt+↑ / Ctrl+Alt+↓ | ⌥⌘↑ / ⌥⌘↓ |
+| Select the previous / next passage too | Ctrl+Alt+Shift+↑ / ↓ | ⇧⌥⌘↑ / ↓ |
+| Label the speaker, then go to the next passage | Ctrl+1 … Ctrl+9 | ⌘1 … ⌘9 |
+| Split where you clicked (or at the playhead) | Ctrl+Alt+K | ⌥⌘K |
+| Search | Ctrl+F | ⌘F |
 | Show or hide the inspector | Ctrl+Alt+I | ⌥⌘I |
 | Play or pause | Ctrl+P | ⌘P |
 | Back / forward 5 seconds | Ctrl+Alt+← / Ctrl+Alt+→ | ⌥⌘← / ⌥⌘→ |
 | Close the code picker | Esc | Esc |
 
-In the code picker, ↑ and ↓ choose a code and Enter applies it. Splitting, merging, inserting and deleting passages are buttons in the inspector; they don't have shortcuts yet. While you're typing in a field, Ctrl+Z undoes your typing in that field.
+In the code picker, ↑ and ↓ choose a code and Enter applies it. Merging, inserting and deleting passages are buttons in the inspector; they don't have shortcuts yet. Esc in the search field clears it. While you're typing in a field, Ctrl+Z undoes your typing in that field.
 
 ## Not yet
 

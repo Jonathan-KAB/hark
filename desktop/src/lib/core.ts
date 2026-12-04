@@ -446,6 +446,53 @@ export function codebookCSV(p: ProjectFile): string {
   return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 
+// ── Search & auto-coding ─────────────────────────────────────────────────
+
+const fold = (s: string) => s.toLocaleLowerCase();
+const sentenceSegmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "sentence" }) : null;
+
+/** Does a passage match a search (its text or its speaker)? Case doesn't matter. */
+export function passageMatches(seg: Segment, term: string): boolean {
+  const t = fold(term.trim());
+  return !t || fold(seg.text).includes(t) || fold(seg.speaker ?? "").includes(t);
+}
+
+export interface SentenceMatch { docID: string; segID: string; location: number; length: number }
+
+/** Every sentence in the project that contains `term` (at least two letters), as UTF-16 ranges
+ *  without trailing spaces. Same rules as the Mac (searchMatches in ProjectModel+Editing.swift). */
+export function searchMatches(p: ProjectFile, term: string): SentenceMatch[] {
+  const t = fold(term.trim());
+  if ([...t].length < 2) return [];
+  const out: SentenceMatch[] = [];
+  for (const doc of p.documents) {
+    for (const seg of doc.segments) {
+      if (!fold(seg.text).includes(t)) continue;
+      const sentences = sentenceSegmenter
+        ? [...sentenceSegmenter.segment(seg.text)].map((s) => ({ at: s.index, text: s.segment }))
+        : [...seg.text.matchAll(/[^.!?]+[.!?]*\s*/g)].map((m) => ({ at: m.index!, text: m[0] }));
+      for (const s of sentences) {
+        if (!fold(s.text).includes(t)) continue;
+        const trimmed = s.text.trimEnd(), lead = trimmed.length - trimmed.trimStart().length;
+        if (trimmed.length - lead > 0) out.push({ docID: doc.id, segID: seg.id, location: s.at + lead, length: trimmed.length - lead });
+      }
+    }
+  }
+  return out;
+}
+
+/** Codes every sentence containing `term`. Returns how many sentences got the code. */
+export function autoCode(p: ProjectFile, term: string, codeID: string): number {
+  let added = 0;
+  for (const m of searchMatches(p, term)) {
+    const same = p.quotations.find((q) => q.segmentID === m.segID && q.location === m.location && q.length === m.length);
+    if (same?.codeIDs.includes(codeID)) continue;
+    applyCode(p, m.segID, m.location, m.length, codeID);
+    added++;
+  }
+  return added;
+}
+
 // ── Passages ─────────────────────────────────────────────────────────────
 
 /** Splits a passage at a UTF-16 offset. Quotations after the cut move to the new passage;

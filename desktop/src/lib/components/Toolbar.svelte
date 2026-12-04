@@ -43,6 +43,11 @@
     <span class="tertiary">{app.dirty ? (app.path ? "Edited" : "Not saved") : app.path ? "Saved" : ""}</span>
   </div>
   <div class="spacer"></div>
+  {#if hasDocs}
+    <input id="search" class="search" type="search" placeholder="Search" bind:value={app.searchText}
+           title="Find passages in this document; code every matching sentence ({mod}F)"
+           onkeydown={(e) => { if (e.key === "Escape") { app.searchText = ""; e.currentTarget.blur(); } }} />
+  {/if}
   <button onclick={() => app.importFiles()} title="Import recordings, Word, PDF or text files ({mod}I)">＋ Import</button>
   <button onclick={() => app.openPicker()} disabled={!canCode} title="Code the selected words ({mod}K)">Code</button>
   <Menu items={exportItems} align="right" title="Export">
@@ -62,5 +67,6 @@
   .title { display: flex; flex-direction: column; line-height: 1.2; margin-left: 4px; }
   .title span { font-size: 12px; }
   .spacer { flex: 1; }
+  .search { width: 200px; padding: 4px 8px; }
   button.on { background: var(--accent-soft); border-color: var(--accent); }
 </style>
