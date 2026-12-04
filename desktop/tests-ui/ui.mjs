@@ -152,6 +152,25 @@ const report = await page.evaluate(() => {
 check(report.zip && report.text.includes("EMOTIONS") && report.text.includes("Peer support") && report.text.includes("— interview, Participant 1"),
   "the Word report has each group, code and quotation with its source");
 
+// Similar passages (the stand-in compares shared words; the app compares meaning)
+await page.locator("nav").getByText("Distrust").click();
+await page.getByRole("button", { name: "Find Similar" }).click();
+const simDialog = page.locator(".dialog[aria-label='Similar passages model']");
+await simDialog.waitFor();
+check((await simDialog.textContent()).includes("Download 91 MB and Search"), "the first search asks for a model (English when transcribing in English)");
+await shot("12-similar-model");
+await simDialog.getByRole("button", { name: /Download 91 MB/ }).click();
+await page.locator(".hit").first().waitFor();
+check((await page.locator(".hit").first().textContent()).includes("How did management support you?"), "the closest passage comes first");
+check(!(await page.locator(".similar").textContent()).includes("trust management to follow"), "passages already coded aren't suggested");
+await shot("13-similar");
+const before = await page.locator(".quote").count();
+await page.locator(".hit").first().getByRole("button", { name: "Add to Code" }).click();
+check(await page.locator(".quote").count() === before + 1 && !(await page.locator(".similar").textContent()).includes("How did management"),
+  "Add to Code codes the passage and takes it off the list");
+await page.locator(".hit").first().getByRole("button", { name: "Show" }).click();
+check(await page.locator(".passage.selected").count() === 1, "Show opens the passage in its document");
+
 // Picker and dark mode
 await highlight(1, "first year");
 await page.keyboard.press(`${mod}+k`);

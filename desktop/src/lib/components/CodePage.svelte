@@ -4,6 +4,7 @@
   import { PALETTE, PALETTE_NAMES } from "$lib/core";
   import Menu, { type MenuItem } from "./Menu.svelte";
   import QuoteList from "./QuoteList.svelte";
+  import { similar } from "$lib/similar.svelte";
 
   let { id }: { id: string } = $props();
   const p = $derived(app.project);
@@ -12,6 +13,17 @@
   const perDoc = $derived(p.documents.map((d) => ({ d, n: quotes.filter((q) => q.documentID === d.id).length })));
   const max = $derived(Math.max(1, ...perDoc.map((x) => x.n)));
   const docsWith = $derived(perDoc.filter((x) => x.n).length);
+  const running = $derived(similar.running?.codeID === id ? similar.running : null);
+  /** This code's similar passages that still exist and haven't been coded with it since. */
+  const found = $derived.by(() => {
+    const list = similar.results[id];
+    if (!list) return null;
+    const coded = new Set(quotes.map((q) => q.segmentID));
+    return list.flatMap((r) => {
+      const hit = core.findSegment(p, r.segID);
+      return hit && !coded.has(r.segID) ? [{ ...r, seg: hit.seg, doc: hit.doc }] : [];
+    });
+  });
 
   const colorItems = $derived<MenuItem[]>(PALETTE.map((_, i) => ({
     label: PALETTE_NAMES[i], checked: code?.colorIndex === i, action: () => app.edit(() => { if (code) code.colorIndex = i; }),
@@ -64,6 +76,36 @@
     {/if}
 
     <QuoteList {quotes} accent={() => core.colorOf(code)} />
+
+    <div class="similar">
+      <div class="similar-head">
+        <div>
+          <div class="section-title">Similar passages</div>
+          <p class="tertiary hint">Passages that resemble this code's quotations but aren't coded with it yet. Found by meaning, not just matching words. Runs on this computer.</p>
+        </div>
+        {#if running}
+          <progress max="1" value={running.fraction || undefined} aria-label="Finding similar passages"></progress>
+        {:else}
+          <button disabled={!quotes.length || !!similar.running} onclick={() => similar.find(id)}>{found ? "Search Again" : "Find Similar"}</button>
+        {/if}
+      </div>
+      {#if found}
+        {#each found as r (r.segID)}
+          <div class="hit">
+            <div class="hit-text">
+              <div class="clamp">{r.seg.text}</div>
+              <div class="tertiary small">{r.doc.name}{r.seg.speaker ? `, ${r.seg.speaker}` : ""}</div>
+            </div>
+            <div class="hit-actions">
+              <button onclick={() => { app.applyCode({ id }, { kind: "passage", segID: r.segID }); similar.drop(id, r.segID); }}>Add to Code</button>
+              <button class="plain link" onclick={() => app.revealSegment(r.docID, r.segID)}>Show</button>
+            </div>
+          </div>
+        {:else}
+          <p class="secondary">Nothing similar found.</p>
+        {/each}
+      {/if}
+    </div>
   </div></div>
 {/if}
 
@@ -78,5 +120,16 @@
   .dname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .track { height: 8px; border-radius: 4px; background: var(--bg-hover); overflow: hidden; }
   .fill { display: block; height: 100%; border-radius: 4px; }
+  .similar { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 16px; }
+  .similar-head { display: flex; align-items: flex-start; gap: 16px; justify-content: space-between; }
+  .similar-head button { white-space: nowrap; }
+  .similar-head progress { width: 120px; margin-top: 4px; accent-color: var(--accent); }
+  .hint { margin: 0; font-size: 12.5px; }
+  .hit { display: flex; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--bg-raised); }
+  .hit-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .clamp { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; user-select: text; }
+  .small { font-size: 12px; }
+  .hit-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .link { color: var(--accent); font-size: 12px; }
   .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
 </style>

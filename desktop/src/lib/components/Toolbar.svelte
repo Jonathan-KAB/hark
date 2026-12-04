@@ -4,6 +4,7 @@
   import Menu, { type MenuItem } from "./Menu.svelte";
   import { updater } from "$lib/updater.svelte";
   import { transcriber } from "$lib/transcriber.svelte";
+  import { similar } from "$lib/similar.svelte";
 
   const hasDocs = $derived(app.project.documents.length > 0);
   const canCode = $derived(!!(app.selection?.length || app.selectedSegID));
@@ -19,6 +20,7 @@
     { label: "Save As…", shortcut: isMac ? "⇧⌘S" : "Ctrl+Shift+S", action: () => app.save(true), disabled: !hasDocs },
     { separator: true },
     { label: "Speech Model…", action: () => transcriber.openSettings() },
+    { label: "Similar Passages Model…", action: () => similar.openSettings() },
     { separator: true },
     { heading: "Appearance" },
     look("system", "Match System"), look("light", "Light"), look("dark", "Dark"),

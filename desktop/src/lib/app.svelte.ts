@@ -6,6 +6,7 @@ import * as os from "./platform";
 import { transcriber } from "./transcriber.svelte";
 import { player } from "./player.svelte";
 import { reportDocx } from "./docx";
+import { similar } from "./similar.svelte";
 
 export type Page =
   | { kind: "overview" }
@@ -177,6 +178,7 @@ class App {
 
   #load(p: ProjectFile, path: string | null) {
     void transcriber.stopAll();
+    similar.reset();
     this.project = p;
     this.path = path;
     this.dirty = false;
@@ -300,6 +302,13 @@ class App {
     this.selectedSegID = q.segmentID;
     this.selectedQuoteID = q.id;
     this.reveal = q.segmentID;
+  }
+
+  /** Opens a document at one of its passages. */
+  revealSegment(docID: string, segID: string) {
+    this.open({ kind: "document", id: docID });
+    this.selectedSegID = segID;
+    this.reveal = segID;
   }
 
   moveSelection(delta: number) {
