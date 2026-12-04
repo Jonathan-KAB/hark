@@ -20,7 +20,8 @@
       {:else}
         <button role="menuitem" class:danger={item.danger} disabled={item.disabled}
                 onclick={() => { const a = item.action; contextMenu.open = null; a?.(); }}>
-          <span class="check">{item.checked ? "✓" : ""}</span>{item.label}
+          <span class="check">{item.checked ? "✓" : ""}</span><span class="label">{item.label}</span>
+          {#if item.shortcut}<span class="shortcut">{item.shortcut}</span>{/if}
         </button>
       {/if}
     {/each}
@@ -34,6 +35,9 @@
   .danger { color: var(--danger); }
   .danger:hover { background: var(--danger) !important; }
   .check { width: 12px; font-size: 12px; }
+  .label { flex: 1; }
+  .shortcut { color: var(--text-3); font-size: 12px; padding-left: 16px; }
+  button:hover:not(:disabled) .shortcut { color: rgba(255,255,255,.8); }
   .heading { font-size: 11px; color: var(--text-3); padding: 6px 8px 2px 26px; }
   hr { border: none; border-top: 1px solid var(--line); margin: 4px 6px; }
 </style>

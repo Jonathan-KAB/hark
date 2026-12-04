@@ -198,6 +198,37 @@ const tdoc = withTranscript.documents.find((d) => d.name === "Interview 2");
 check(tdoc?.kind === "transcript" && tdoc.segments[1].words.length === 7 && tdoc.mediaRelativePath === "Study/Interview 2.m4a",
   "the transcript saves with word times and a recording path relative to the project");
 
+// Label who's speaking by hand: number keys, Shift-click runs, and split-then-label
+const metaOf = async (n) => (await page.locator(".passage").nth(n).locator(".meta").textContent()) ?? "";
+await page.locator(".passage").nth(0).locator(".num").click();
+await page.keyboard.press(`${mod}+1`);
+check((await metaOf(0)).includes("Speaker 1"), `${mod}+1 labels the passage Speaker 1`);
+check((await page.locator(".passage.selected").textContent()).includes("scheduling"), "…and moves on to the next passage");
+await page.keyboard.press(`${mod}+3`);
+check(!(await metaOf(1)).includes("Speaker"), "a skipped number doesn't label");
+await page.keyboard.press(`${mod}+2`);
+check((await metaOf(1)).includes("Speaker 2"), `${mod}+2 adds Speaker 2`);
+await page.locator(".passage").nth(0).locator(".num").click();
+await page.locator(".passage").nth(1).locator(".num").click({ modifiers: ["Shift"] });
+check(await page.locator(".passage.selected").count() === 2 && (await page.locator(".insp").textContent()).includes("2 passages selected"),
+  "Shift-click selects a run of passages");
+await shot("11-speakers");
+await page.locator(".insp .speaker", { hasText: "Speaker 2" }).click();
+check((await metaOf(0)).includes("Speaker 2") && (await metaOf(1)).includes("Speaker 2"), "a speaker button labels the whole run");
+await page.locator(".head h2").click();
+await page.keyboard.press(`${mod}+z`);
+check((await metaOf(0)).includes("Speaker 1") && (await metaOf(1)).includes("Speaker 2"), "labelling a run is one undo step");
+// Click mid-word in "scheduling", split there, then label the new half.
+await page.mouse.click(box.x, box.y);
+await page.keyboard.press(`${mod}+p`); // the click played; pause
+await page.keyboard.press(`${mod}+Alt+k`);
+check(await page.locator(".passage").count() === 3 && (await page.locator("[data-text]").nth(2).textContent()).startsWith("scheduling system"),
+  "split lands at the start of the clicked word");
+check((await page.locator(".passage.selected").textContent()).includes("scheduling system"), "the new half is selected, ready to label");
+await page.locator(".passage").nth(2).click({ button: "right" });
+await page.getByRole("menuitem", { name: /New: Speaker 3/ }).click();
+check((await metaOf(2)).includes("Speaker 3"), "the passage menu adds a speaker");
+
 // Update check, against a stand-in for GitHub
 await page.route("https://api.github.com/**", (route) => route.fulfill({
   contentType: "application/json", headers: { "access-control-allow-origin": "*" },

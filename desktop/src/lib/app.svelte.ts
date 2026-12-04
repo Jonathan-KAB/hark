@@ -4,6 +4,7 @@ import * as core from "./core";
 import type { Code, ProjectFile, Quotation } from "./core";
 import * as os from "./platform";
 import { transcriber } from "./transcriber.svelte";
+import { player } from "./player.svelte";
 
 export type Page =
   | { kind: "overview" }
@@ -27,6 +28,10 @@ class App {
   dirty = $state(false);
   page = $state<Page>({ kind: "overview" });
   selectedSegID = $state<string | null>(null);
+  /** With Shift-click: the other end of a run of selected passages (for labelling speakers). */
+  rangeEndID = $state<string | null>(null);
+  /** Where the last click in a passage's text landed, for Split Here. */
+  caret = $state<{ segID: string; offset: number } | null>(null);
   selectedQuoteID = $state<string | null>(null);
   /** The words highlighted in a passage, as a UTF-16 range. */
   selection = $state<{ segID: string; location: number; length: number } | null>(null);
@@ -63,6 +68,23 @@ class App {
 
   get selectedSegment() {
     return this.selectedSegID ? core.findSegment(this.project, this.selectedSegID) : undefined;
+  }
+
+  /** The selected passages in document order: one, or a run made with Shift-click. */
+  get selectedSegIDs(): string[] {
+    const doc = this.currentDoc, first = this.selectedSegID;
+    if (!first) return [];
+    const a = doc?.segments.findIndex((s) => s.id === first) ?? -1;
+    const b = this.rangeEndID ? doc?.segments.findIndex((s) => s.id === this.rangeEndID) ?? -1 : -1;
+    if (!doc || a < 0 || b < 0) return [first];
+    return doc.segments.slice(Math.min(a, b), Math.max(a, b) + 1).map((s) => s.id);
+  }
+
+  /** The passage being heard, while the open document's recording plays or is paused part-way. */
+  get playingSegment() {
+    const doc = this.currentDoc;
+    if (!doc || player.docID !== doc.id || !player.url || !(player.playing || player.time > 0)) return undefined;
+    return core.segmentAt(doc, player.time);
   }
 
   get recentCodes(): Code[] {
@@ -109,6 +131,7 @@ class App {
   #validateSelection() {
     const p = this.project;
     if (this.selectedSegID && !core.findSegment(p, this.selectedSegID)) this.selectedSegID = null;
+    if (!this.selectedSegID || (this.rangeEndID && !core.findSegment(p, this.rangeEndID))) this.rangeEndID = null;
     if (this.selectedQuoteID && !p.quotations.some((q) => q.id === this.selectedQuoteID)) this.selectedQuoteID = null;
     const pg = this.page;
     const exists = pg.kind === "overview" || (pg.kind === "document" ? core.findDoc(p, pg.id)
@@ -148,8 +171,9 @@ class App {
     this.dirty = false;
     this.#undo = [];
     this.#redo = [];
-    this.selectedSegID = this.selectedQuoteID = null;
+    this.selectedSegID = this.selectedQuoteID = this.rangeEndID = null;
     this.selection = null;
+    this.caret = null;
     this.recentCodeIDs = [];
     this.page = p.documents.length ? { kind: "document", id: p.documents[0].id } : { kind: "overview" };
     os.setTitle(`${this.title} — Hark`);
@@ -232,12 +256,31 @@ class App {
     this.page = page;
     this.selection = null;
     this.selectedQuoteID = null;
+    this.rangeEndID = null;
     if (page.kind !== "document") this.selectedSegID = null;
   }
 
   selectSegment(segID: string | null) {
-    if (this.selectedSegID !== segID) this.selectedQuoteID = null;
+    if (this.selectedSegID !== segID) { this.selectedQuoteID = null; this.rangeEndID = null; }
     this.selectedSegID = segID;
+  }
+
+  /** Shift-click: select every passage from the selected one to this one. */
+  extendSelection(segID: string) {
+    if (!this.selectedSegID) { this.selectSegment(segID); return; }
+    this.rangeEndID = segID === this.selectedSegID ? null : segID;
+    this.selectedQuoteID = null;
+    this.selection = null;
+  }
+
+  /** Shift+Alt+Ctrl+↑/↓: grow or shrink the run of selected passages. */
+  extendSelectionBy(delta: number) {
+    const doc = this.currentDoc;
+    const i = doc?.segments.findIndex((s) => s.id === (this.rangeEndID ?? this.selectedSegID)) ?? -1;
+    if (!doc || i < 0) { this.moveSelection(delta); return; }
+    const end = doc.segments[Math.max(0, Math.min(doc.segments.length - 1, i + delta))];
+    this.extendSelection(end.id);
+    this.reveal = end.id;
   }
 
   showInContext(q: Quotation) {
@@ -254,6 +297,59 @@ class App {
     const next = doc.segments[Math.max(0, Math.min(doc.segments.length - 1, i < 0 ? 0 : i + delta))];
     this.selectSegment(next.id);
     this.reveal = next.id;
+  }
+
+  // ── Speakers ────────────────────────────────────────────────────────────
+
+  /** The passages a speaker shortcut labels: the selection, or with nothing selected, the one being heard. */
+  get speakerTargets(): string[] {
+    const ids = this.selectedSegIDs;
+    if (ids.length) return ids;
+    const playing = this.playingSegment;
+    return playing ? [playing.id] : [];
+  }
+
+  /** Labels passages (the selection by default) as one undo step. */
+  setSpeaker(name: string, ids = this.speakerTargets) {
+    if (!ids.length) return;
+    this.edit((p) => core.setSpeakers(p, ids, name));
+  }
+
+  /** Ctrl+1–9 (⌘ on a Mac): label the selected passages with the document's nth speaker (the
+   *  next number up starts a new one), then move to the next passage, ready for the next label. */
+  labelSpeaker(n: number) {
+    const doc = this.currentDoc;
+    if (!doc) return;
+    const ids = this.speakerTargets;
+    if (!ids.length) { this.say("Select a passage to label who's speaking."); return; }
+    const name = core.speakerForKey(doc, n);
+    if (!name) {
+      const count = core.speakersIn(doc).length;
+      this.say(`This document has ${count} speaker${count === 1 ? "" : "s"}. Press ${os.mod}${count + 1} to add speaker ${count + 1}.`);
+      return;
+    }
+    this.setSpeaker(name, ids);
+    if (!this.selectedSegID) return; // labelling what's playing: stay with the recording
+    const last = doc.segments.findIndex((s) => s.id === ids[ids.length - 1]);
+    const next = doc.segments[last + 1];
+    if (next) { this.selectSegment(next.id); this.reveal = next.id; }
+    else this.rangeEndID = null;
+  }
+
+  /** Splits the selected passage where its text was last clicked, or else at the playhead. */
+  splitHere() {
+    const found = this.selectedSegment;
+    if (!found) return;
+    const { seg, doc } = found;
+    let at: number | null = this.caret?.segID === seg.id ? core.wordStart(seg.text, this.caret.offset) : null;
+    if (at != null && (at <= 0 || at >= seg.text.length)) at = null;
+    if (at == null && player.docID === doc.id) at = core.splitOffsetAt(seg, player.time);
+    if (at == null) { this.say("Click in the passage where it should break, or play the recording to that point, then split."); return; }
+    this.edit((p) => {
+      const tail = core.splitSegment(p, seg.id, at);
+      if (tail) { this.selectSegment(tail.id); this.reveal = tail.id; }
+    });
+    this.caret = null;
   }
 
   say(text: string) { this.notice = { text }; }

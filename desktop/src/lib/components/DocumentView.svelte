@@ -3,7 +3,7 @@
   import { app } from "$lib/app.svelte";
   import * as core from "$lib/core";
   import type { Doc, Quotation, Segment } from "$lib/core";
-  import { mod } from "$lib/platform";
+  import { isMac, mod } from "$lib/platform";
   import { showContextMenu } from "$lib/contextmenu.svelte";
   import { player } from "$lib/player.svelte";
   import { transcriber, LANGUAGES } from "$lib/transcriber.svelte";
@@ -13,6 +13,7 @@
   const p = $derived(app.project);
   const speakers = $derived(new Set(doc.segments.map((s) => s.speaker).filter(Boolean)).size);
   const hasCodes = $derived(p.quotations.some((q) => q.documentID === doc.id));
+  const run = $derived(new Set(app.rangeEndID ? app.selectedSegIDs : []));
 
   let scroller = $state<HTMLElement>();
   let chips = $state<{ x: number; y: number } | null>(null);
@@ -126,13 +127,14 @@
   }
 
   function clickText(e: MouseEvent, seg: Segment) {
-    if (!window.getSelection()?.isCollapsed) return;
+    if (e.shiftKey || !window.getSelection()?.isCollapsed) return;
     const q = (e.target as HTMLElement).closest<HTMLElement>("[data-quotes]")?.dataset.quotes?.split(",");
     app.selectSegment(seg.id);
     app.selectedQuoteID = q?.[0] ?? null;
+    const at = clickOffset(e.currentTarget as HTMLElement);
+    app.caret = at == null ? null : { segID: seg.id, offset: at };
     // Click a word to play from the moment it was said.
     if (player.docID === doc.id && player.url) {
-      const at = clickOffset(e.currentTarget as HTMLElement);
       const word = at == null ? undefined : timed(seg).find((w) => at >= w.from && at <= w.to);
       if (word) void player.play(word.start);
     }
@@ -162,12 +164,46 @@
     return [...seen.values()];
   }
 
-  function passageMenu(e: MouseEvent, seg: Segment) {
+  /** Shift-click selects a run of passages, to label their speaker together. */
+  function pressPassage(e: MouseEvent, seg: Segment) {
+    if (e.shiftKey && app.selectedSegID && app.selectedSegID !== seg.id) {
+      e.preventDefault(); // no text selection
+      window.getSelection()?.removeAllRanges();
+      app.extendSelection(seg.id);
+      return;
+    }
+    // A right-click inside the run keeps it, for its menu.
+    if (e.button === 2 && app.selectedSegIDs.includes(seg.id)) return;
     app.selectSegment(seg.id);
+  }
+
+  function passageMenu(e: MouseEvent, seg: Segment) {
+    // Right-clicking inside a Shift-click run keeps it, so the speaker goes on all of it.
+    const run = app.selectedSegIDs;
+    const ids = run.includes(seg.id) ? run : [seg.id];
+    if (ids.length === 1) app.selectSegment(seg.id);
     const recent = app.recentCodes.map((c) => ({ label: c.name, action: () => app.applyCode({ id: c.id }, app.selection ? { kind: "selection" as const, ...app.selection } : { kind: "passage" as const, segID: seg.id }) }));
+    const names = core.speakersIn(doc);
+    const next = names.length < 9 ? core.speakerForKey(doc, names.length + 1) : null;
+    const labelled = ids.some((id) => doc.segments.find((s) => s.id === id)?.speaker);
+    const current = ids.length === 1 ? seg.speaker ?? "" : null;
+    const speakerItems = [
+      { heading: ids.length > 1 ? `Speaker for ${ids.length} passages` : "Speaker" },
+      ...names.map((n, i) => ({ label: n, checked: n === current, shortcut: i < 9 ? `${mod}${i + 1}` : undefined, action: () => app.setSpeaker(n, ids) })),
+      ...(next ? [{ label: `New: ${next}`, shortcut: `${mod}${names.length + 1}`, action: () => app.setSpeaker(next, ids) }] : []),
+      ...(labelled ? [{ label: "No Speaker", action: () => app.setSpeaker("", ids) }] : []),
+    ];
+    if (ids.length > 1) { showContextMenu(e, speakerItems); return; }
+    const cut = app.caret?.segID === seg.id ? core.wordStart(seg.text, app.caret.offset) : 0;
+    const caretHere = cut > 0 && cut < seg.text.length;
+    const playheadHere = player.docID === doc.id && core.splitOffsetAt(seg, player.time) != null;
     showContextMenu(e, [
-      { label: app.selection ? "Code Selection…" : "Code Whole Passage…", action: () => app.openPicker() },
+      { label: app.selection ? "Code Selection…" : "Code Whole Passage…", shortcut: `${mod}K`, action: () => app.openPicker() },
       ...(recent.length ? [{ heading: "Recent codes" }, ...recent] : []),
+      { separator: true },
+      ...speakerItems,
+      { separator: true },
+      { label: caretHere ? "Split Where Clicked" : "Split at Playhead", shortcut: `${mod}${isMac ? "⌥" : "Alt+"}K`, disabled: !caretHere && !playheadHere, action: () => app.splitHere() },
     ]);
   }
 </script>
@@ -213,8 +249,8 @@
   <div class="passages" class:with-margin={hasCodes}>
     {#each doc.segments as seg, i (seg.id)}
       {@const quotes = core.quotationsIn(p, seg.id)}
-      <div id="seg-{seg.id}" class="passage" class:selected={app.selectedSegID === seg.id} class:playing={playingID === seg.id}
-           role="presentation" onmousedown={() => app.selectSegment(seg.id)} oncontextmenu={(e) => passageMenu(e, seg)}>
+      <div id="seg-{seg.id}" class="passage" class:selected={app.selectedSegID === seg.id || run.has(seg.id)} class:playing={playingID === seg.id}
+           role="presentation" onmousedown={(e) => pressPassage(e, seg)} oncontextmenu={(e) => passageMenu(e, seg)}>
         <div class="num">¶ {i + 1}</div>
         <div class="body">
           {#if seg.speaker || seg.page || doc.kind === "transcript"}

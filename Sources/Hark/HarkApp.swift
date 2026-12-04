@@ -67,6 +67,15 @@ struct HarkApp: App {
                         .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                 }
                 .disabled(model.currentDocument == nil)
+                Group {
+                    Button("Select Previous Passage Too") { model.extendSelection(by: -1) }
+                        .keyboardShortcut(.upArrow, modifiers: [.command, .option, .shift])
+                    Button("Select Next Passage Too") { model.extendSelection(by: 1) }
+                        .keyboardShortcut(.downArrow, modifiers: [.command, .option, .shift])
+                }
+                .disabled(model.selectedSegmentID == nil)
+                Divider()
+                SpeakerCommands(model: model)
                 Divider()
                 Group {
                     let id = model.selectedSegmentID
@@ -105,6 +114,29 @@ struct HarkApp: App {
                     .keyboardShortcut("i", modifiers: [.command, .option])
             }
         }
+    }
+}
+
+/// Passage → Speaker: ⌘1–⌘9 label the selected passages (or the one playing) and move on.
+private struct SpeakerCommands: View {
+    let model: ProjectModel
+
+    var body: some View {
+        let speakers = model.currentDocument?.speakers ?? []
+        // Not speakerTargets: it reads the playhead, and the menu would redraw as it moves.
+        let canLabel = model.currentDocument != nil && (model.selectedSegmentID != nil || model.hasMedia)
+        Menu("Speaker") {
+            ForEach(Array(speakers.prefix(9).enumerated()), id: \.offset) { i, name in
+                Button(name) { model.labelSpeaker(key: i + 1) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+            }
+            if speakers.count < 9, let next = model.currentDocument?.speakerForKey(speakers.count + 1) {
+                if !speakers.isEmpty { Divider() }
+                Button("New Speaker (\(next))") { model.labelSpeaker(key: speakers.count + 1) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(speakers.count + 1)")), modifiers: .command)
+            }
+        }
+        .disabled(!canLabel)
     }
 }
 
