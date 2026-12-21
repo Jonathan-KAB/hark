@@ -121,5 +121,11 @@ import SwiftUI
     await part(CodePickerSheet(), m, "9-picker", out, width: 460, height: 420)
     m.codeQuery = "emo"
     await part(CodePickerSheet(), m, "10-picker-search", out, width: 460, height: 420)
+    let notes = "## Label who's speaking\n\n- **Label speakers quickly.** Press **⌘1** to mark a passage as Speaker 1 and move straight to the next one.\n- **Search and code every match** with `Code All Matches…`, see [the website](https://example.invalid).\n\nMac users can update with **Hark → Check for Updates…**."
+    let site = URL(string: "https://example.invalid")!
+    await part(WhatsNewView(heading: "Hark has been updated to 0.6.0", releases: [
+        Updater.Release(tag_name: "v0.6.0", html_url: site, body: notes, assets: [], published_at: "2026-12-21T10:00:00Z"),
+        Updater.Release(tag_name: "v0.5.0", html_url: site, body: "- Similar passages on Windows and Linux.", assets: [], published_at: "2026-12-04T10:00:00Z"),
+    ]) {}, m, "11-whats-new", out, width: 540, height: 560)
     exit(0)
 }}

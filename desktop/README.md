@@ -17,7 +17,7 @@ A preview of Hark for Windows and Linux. It opens and saves the same `.hark` pro
 - **Word report** of every quotation with its source (`Interview 3, 12:04, Participant 2` or `Policy.pdf, p. 4`), organised by group, ready for an appendix: for all codes (**Export → All Codes Report**), one code, or one group (**Report (Word)…** on its page).
 - **Export** quotations and the codebook as CSV.
 - **Light and dark:** follows your system, or choose one in the ☰ menu.
-- **Updates:** once a day Hark checks for a new version. If there is one, it shows what's new and downloads the right installer for how you installed it (setup.exe, .msi, .deb, .rpm or AppImage). Choose **☰ → Check for Updates…** to check now, or turn off **Check Automatically** in the same menu.
+- **Updates:** once a day Hark checks for a new version. If there is one, it shows what's new and downloads the right installer for how you installed it (setup.exe, .msi, .deb, .rpm or AppImage). Choose **☰ → Check for Updates…** to check now, or turn off **Check Automatically** in the same menu. The first time a new version opens, it lists what changed since the version you had; **☰ → What's New…** shows the notes for recent releases at any time.
 
 ## Keyboard shortcuts
 

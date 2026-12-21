@@ -233,8 +233,21 @@ import Foundation
         && Updater.isNewer("1.0", than: "0.9.9"), "newer versions are recognised")
   check(!Updater.isNewer("0.3.0", than: "0.3.0") && !Updater.isNewer("0.3", than: "0.3.0")
         && !Updater.isNewer("0.2.9", than: "0.3.0"), "same or older versions aren't offered")
-  check(Updater.plainNotes("## What's new\n\n- **Bold** `code`\n\n\n\nEnd") == "What's new\n\n• Bold code\n\nEnd",
-        "release notes lose their Markdown for the alert")
+  check(Updater.noteBlocks("## What's new\r\n\n- **Bold** `code`\n* Two\n\n\n\nOne\nparagraph\n\nEnd") == [
+          NoteBlock(kind: .heading, text: "What's new"), NoteBlock(kind: .item, text: "**Bold** `code`"),
+          NoteBlock(kind: .item, text: "Two"), NoteBlock(kind: .text, text: "One paragraph"), NoteBlock(kind: .text, text: "End")],
+        "release notes become headings, items and paragraphs")
+  check(Updater.noteBlocks(nil).isEmpty && Updater.noteBlocks("\n \n").isEmpty, "empty notes have no blocks")
+  let releaseURL = URL(string: "https://example.invalid")!
+  func rel(_ v: String, draft: Bool? = nil, pre: Bool? = nil) -> Updater.Release {
+    Updater.Release(tag_name: "v\(v)", html_url: releaseURL, body: nil, assets: [], draft: draft, prerelease: pre)
+  }
+  let all = [rel("0.6.0"), rel("0.5.1", pre: true), rel("0.5.0"), rel("0.4.0", draft: true), rel("0.10.0"), rel("0.3.3"), rel("0.3.0")]
+  check(Updater.releases(all, after: "0.3.3", upTo: "0.6.0").map(\.version) == ["0.6.0", "0.5.0"],
+        "what's new lists published releases since the last version, newest first")
+  check(Updater.releases(all, after: nil, upTo: "0.5.0").map(\.version) == ["0.5.0", "0.3.3", "0.3.0"],
+        "release notes stop at the running version")
+  check(ReleaseNotesView.inline("**Bold** and `code`").characters.count == "Bold and code".count, "inline Markdown is rendered")
 
   print(failures == 0 ? "\nALL PASSED" : "\n\(failures) FAILED")
   exit(failures == 0 ? 0 : 1)

@@ -27,6 +27,7 @@
     { separator: true },
     { heading: updater.version ? `Hark ${updater.version}` : "Hark" },
     { label: "Check for Updates…", action: () => updater.check(true), disabled: updater.busy },
+    { label: "What's New…", action: () => updater.showReleaseNotes(), disabled: updater.busy },
     { label: "Check Automatically", checked: updater.auto, action: () => updater.setAuto(!updater.auto) },
   ]);
 

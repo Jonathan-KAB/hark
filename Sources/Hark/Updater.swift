@@ -2,6 +2,7 @@ import AppKit
 import CryptoKit
 import Foundation
 import Observation
+import SwiftUI
 
 /// Checks GitHub for a newer release and, when the user agrees, downloads it, checks it
 /// against the release's SHA256SUMS.txt, swaps it in for the running app and relaunches.
@@ -13,6 +14,10 @@ final class Updater {
     private static let autoKey = "checkForUpdatesAutomatically"
     private static let lastCheckKey = "lastUpdateCheck"
     private static let skippedKey = "skippedUpdateVersion"
+    private static let lastRunKey = "lastRunVersion"
+    static let releasesPage = URL(string: "https://github.com/\(repo)/releases")!
+
+    private var notesWindow: NSWindow?
 
     private(set) var isBusy = false
 
@@ -34,12 +39,18 @@ final class Updater {
         let html_url: URL
         let body: String?
         let assets: [Asset]
+        var published_at: String? = nil
+        var draft: Bool? = nil
+        var prerelease: Bool? = nil
         var version: String { tag_name.hasPrefix("v") ? String(tag_name.dropFirst()) : tag_name }
+        var date: Date? { published_at.flatMap { try? Date($0, strategy: .iso8601) } }
         func asset(_ name: String) -> URL? { assets.first { $0.name == name }?.browser_download_url }
     }
 
-    /// Once a day at most, quietly: says nothing unless there's an update.
+    /// The first time a new version runs, shows what changed. Otherwise, once a day at
+    /// most, checks quietly: says nothing unless there's an update.
     func checkOnLaunch() {
+        if showWhatsNewAfterUpdate() { return }
         guard checksAutomatically else { return }
         let last = UserDefaults.standard.object(forKey: Self.lastCheckKey) as? Date ?? .distantPast
         guard Date().timeIntervalSince(last) > 24 * 3600 else { return }
@@ -63,25 +74,116 @@ final class Updater {
             return
         }
         if !userInitiated, UserDefaults.standard.string(forKey: Self.skippedKey) == release.version { return }
-        offer(release, userInitiated: userInitiated)
+        await offer(release, userInitiated: userInitiated)
     }
 
     func latestRelease() async throws -> Release {
-        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
+        try await fetch("releases/latest")
+    }
+
+    /// Recent releases, newest first.
+    func recentReleases() async throws -> [Release] {
+        try await fetch("releases?per_page=30")
+    }
+
+    private func fetch<T: Decodable>(_ path: String) async throws -> T {
+        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/\(path)")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Hark/\(Self.currentVersion)", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 20
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError("GitHub didn't answer. Try again later.") }
-        return try JSONDecoder().decode(Release.self, from: data)
+        return try JSONDecoder().decode(T.self, from: data)
     }
 
-    private func offer(_ release: Release, userInitiated: Bool) {
+    // MARK: What's new
+
+    /// Records the version that's running. If it's newer than the one that ran last, shows
+    /// the notes of every release in between and returns true.
+    private func showWhatsNewAfterUpdate() -> Bool {
+        // A bare executable (swift run) has no version of its own to compare.
+        guard Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") != nil else { return false }
+        let defaults = UserDefaults.standard
+        let current = Self.currentVersion
+        let previous = defaults.string(forKey: Self.lastRunKey)
+        defaults.set(current, forKey: Self.lastRunKey)
+        if let previous {
+            guard Self.isNewer(current, than: previous) else { return false }
+            Task { await showWhatsNew(since: previous) }
+            return true
+        }
+        // Versions before this one didn't record themselves. Someone who has checked for
+        // updates has used Hark before, so show them this version's notes.
+        guard defaults.object(forKey: Self.lastCheckKey) != nil else { return false }
+        Task { await showWhatsNew(since: nil) }
+        return true
+    }
+
+    /// Hark → What's New in Hark: the notes of recent releases, up to the one running.
+    func showReleaseNotes() async {
+        guard !isBusy else { return }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let all = Self.releases(try await recentReleases(), after: nil, upTo: Self.currentVersion)
+            guard !all.isEmpty else { NSWorkspace.shared.open(Self.releasesPage); return }
+            presentNotes(Array(all.prefix(10)), title: "What's New in Hark")
+        } catch {
+            alert("Couldn't get the release notes", error.localizedDescription)
+        }
+    }
+
+    /// Quietly, after an update: shows the releases newer than `since`, or just this one.
+    private func showWhatsNew(since previous: String?) async {
+        guard let all = try? await recentReleases() else { return }
+        let shown = previous.map { Self.releases(all, after: $0, upTo: Self.currentVersion) }
+            ?? all.filter { $0.version == Self.currentVersion }
+        guard !shown.isEmpty else { return }
+        presentNotes(shown, title: "Hark has been updated to \(Self.currentVersion)")
+    }
+
+    private func presentNotes(_ releases: [Release], title: String) {
+        let view = WhatsNewView(heading: title, releases: releases) { [weak self] in self?.notesWindow?.close() }
+        let controller = NSHostingController(rootView: view)
+        controller.sizingOptions = []
+        let window = notesWindow ?? NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .resizable],
+                                             backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.title = "What's New in Hark"
+        window.contentViewController = controller
+        window.setContentSize(NSSize(width: 540, height: 560))
+        window.contentMinSize = NSSize(width: 420, height: 320)
+        window.center()
+        notesWindow = window
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Published releases newer than `after` (if given) and no newer than `upTo`, newest first.
+    nonisolated static func releases(_ all: [Release], after: String?, upTo: String) -> [Release] {
+        all.filter { r in
+            r.draft != true && r.prerelease != true && !isNewer(r.version, than: upTo)
+                && after.map { isNewer(r.version, than: $0) } ?? true
+        }
+        .sorted { isNewer($0.version, than: $1.version) }
+    }
+
+    // MARK: Installing
+
+    private func offer(_ release: Release, userInitiated: Bool) async {
+        // Every release since the running one, so nothing skipped goes unmentioned.
+        let since = (try? await recentReleases()).map { Self.releases($0, after: Self.currentVersion, upTo: release.version) } ?? []
+        let notes = since.isEmpty ? [release] : since
         let alert = NSAlert()
         alert.messageText = "Hark \(release.version) is available"
-        var info = "You have \(Self.currentVersion)."
-        if let notes = Self.plainNotes(release.body), !notes.isEmpty { info += "\n\n" + notes }
-        alert.informativeText = info
+        alert.informativeText = "You have \(Self.currentVersion)."
+            + (notes.count > 1 ? " Here's what's changed in the \(notes.count) releases since." : "")
+        if notes.contains(where: { !Self.noteBlocks($0.body).isEmpty }) {
+            let size = NSSize(width: 440, height: 280)
+            let host = NSHostingView(rootView: ReleaseNotesView(releases: notes, compact: true)
+                .frame(width: size.width, height: size.height))
+            host.frame = NSRect(origin: .zero, size: size)
+            alert.accessoryView = host
+        }
         let canInstall = installLocation != nil && release.asset("Hark.zip") != nil
         alert.addButton(withTitle: canInstall ? "Install and Relaunch" : "Download")
         alert.addButton(withTitle: "Later")
@@ -198,21 +300,28 @@ final class Updater {
         a.runModal()
     }
 
-    /// Release notes without Markdown markup, kept short enough for an alert.
-    static func plainNotes(_ body: String?) -> String? {
-        guard let body else { return nil }
-        var lines: [String] = []
-        for raw in body.split(separator: "\n", omittingEmptySubsequences: false) {
-            var line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("#") { line = line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces) }
-            if line.hasPrefix("- ") || line.hasPrefix("* ") { line = "• " + line.dropFirst(2) }
-            line = line.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
-            lines.append(line)
+    /// A release's notes as headings, list items and paragraphs. Each block's text keeps its
+    /// inline Markdown (bold, code, links) for the view to render.
+    nonisolated static func noteBlocks(_ body: String?) -> [NoteBlock] {
+        var blocks: [NoteBlock] = []
+        var paragraph = false   // whether the last block is a paragraph that can take more lines
+        for raw in (body ?? "").split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { paragraph = false; continue }
+            if line.hasPrefix("#") {
+                blocks.append(NoteBlock(kind: .heading, text: line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)))
+                paragraph = false
+            } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
+                blocks.append(NoteBlock(kind: .item, text: String(line.dropFirst(2))))
+                paragraph = false
+            } else if paragraph {
+                blocks[blocks.count - 1].text += " " + line
+            } else {
+                blocks.append(NoteBlock(kind: .text, text: line))
+                paragraph = true
+            }
         }
-        var text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        while text.contains("\n\n\n") { text = text.replacingOccurrences(of: "\n\n\n", with: "\n\n") }
-        if text.count > 900 { text = String(text.prefix(900)) + "…" }
-        return text
+        return blocks
     }
 
     /// Compares dotted versions numerically: 0.10.0 is newer than 0.9.2.
@@ -230,4 +339,83 @@ final class Updater {
 struct UpdateError: LocalizedError {
     let errorDescription: String?
     init(_ text: String) { errorDescription = text }
+}
+
+struct NoteBlock: Equatable {
+    enum Kind { case heading, item, text }
+    let kind: Kind
+    var text: String
+}
+
+/// Release notes, newest release first, with their Markdown rendered.
+struct ReleaseNotesView: View {
+    let releases: [Updater.Release]
+    var compact = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: compact ? 14 : 22) {
+                ForEach(releases, id: \.tag_name) { release in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Hark \(release.version)").font(compact ? .headline : .title3.bold())
+                            Spacer()
+                            if let date = release.date {
+                                Text(date, format: .dateTime.day().month(.wide).year())
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        ForEach(Array(Updater.noteBlocks(release.body).enumerated()), id: \.offset) { _, block in
+                            row(block)
+                        }
+                    }
+                }
+            }
+            .padding(compact ? 10 : 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder private func row(_ block: NoteBlock) -> some View {
+        switch block.kind {
+        case .heading:
+            Text(Self.inline(block.text)).font(.headline).padding(.top, 2)
+        case .item:
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("•").foregroundStyle(.secondary)
+                Text(Self.inline(block.text)).fixedSize(horizontal: false, vertical: true)
+            }
+        case .text:
+            Text(Self.inline(block.text)).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    static func inline(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(text)
+    }
+}
+
+/// The What's New window: release notes, with a way to see every release.
+struct WhatsNewView: View {
+    let heading: String
+    let releases: [Updater.Release]
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(heading).font(.title2.bold())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .top], 20).padding(.bottom, 4)
+            ReleaseNotesView(releases: releases)
+            Divider()
+            HStack {
+                Button("All Releases") { NSWorkspace.shared.open(Updater.releasesPage) }
+                Spacer()
+                Button("OK", action: close).keyboardShortcut(.defaultAction)
+            }
+            .padding(14)
+        }
+    }
 }

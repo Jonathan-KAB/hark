@@ -23,6 +23,8 @@ struct HarkApp: App {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { Task { await updater.check(userInitiated: true) } }
                     .disabled(updater.isBusy)
+                Button("What's New in Hark") { Task { await updater.showReleaseNotes() } }
+                    .disabled(updater.isBusy)
                 Toggle("Check for Updates Automatically", isOn: Binding(
                     get: { updater.checksAutomatically }, set: { updater.checksAutomatically = $0 }))
             }

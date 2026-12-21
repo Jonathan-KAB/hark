@@ -275,17 +275,23 @@ await page.getByRole("menuitem", { name: /New: Speaker 3/ }).click();
 check((await metaOf(2)).includes("Speaker 3"), "the passage menu adds a speaker");
 
 // Update check, against a stand-in for GitHub
+const latest = { tag_name: "v9.0.0", html_url: "https://example.invalid/release", body: "## New\n- **Better** things", published_at: "2026-12-20T10:00:00Z",
+  assets: [{ name: "Hark-Linux-amd64.deb", browser_download_url: "https://example.invalid/Hark-Linux-amd64.deb" }] };
+const releases = [latest,
+  { tag_name: "v8.0.0", html_url: "https://example.invalid/8", body: "- Eight's `change`", published_at: "2026-12-10T10:00:00Z", assets: [] },
+  { tag_name: "v0.3.3", html_url: "https://example.invalid/0.3.3", body: "- Old news", published_at: "2026-12-03T10:00:00Z", assets: [] }];
 await page.route("https://api.github.com/**", (route) => route.fulfill({
   contentType: "application/json", headers: { "access-control-allow-origin": "*" },
-  body: JSON.stringify({ tag_name: "v9.0.0", html_url: "https://example.invalid/release", body: "## New\n- **Better** things",
-    assets: [{ name: "Hark-Linux-amd64.deb", browser_download_url: "https://example.invalid/Hark-Linux-amd64.deb" }] }),
+  body: JSON.stringify(route.request().url().includes("/releases/latest") ? latest : releases),
 }));
 await page.evaluate(() => { globalThis.__harkAppInfo = { version: "0.3.3", install: "deb" }; });
 await page.locator("header button[title=Project]").click();
 await page.getByText("Check for Updates…").click();
 await page.locator(".dialog").waitFor();
 const dialogText = await page.locator(".dialog").textContent();
-check(dialogText.includes("Hark 9.0.0 is available") && dialogText.includes("You have 0.3.3") && dialogText.includes("• Better things"), "check for updates offers the new version with its notes");
+check(dialogText.includes("Hark 9.0.0 is available") && dialogText.includes("You have 0.3.3") && dialogText.includes("Better things"), "check for updates offers the new version with its notes");
+check(dialogText.includes("2 releases since") && dialogText.includes("Eight's change") && !dialogText.includes("Old news"), "the offer lists every release since the running one");
+check(await page.locator(".dialog li strong", { hasText: "Better" }).count() === 1, "release notes keep their formatting");
 await shot("8-update");
 await page.getByRole("button", { name: "Download" }).click();
 check((await page.evaluate(() => globalThis.__harkOpened)).at(-1) === "https://example.invalid/Hark-Linux-amd64.deb", "download opens this system's installer");
@@ -294,6 +300,28 @@ await page.locator("header button[title=Project]").click();
 await page.getByText("Check for Updates…").click();
 check((await page.locator(".dialog").textContent()).includes("up to date"), "says when Hark is up to date");
 await page.getByRole("button", { name: "OK" }).click();
+
+// What's New, from the menu and after an update
+await page.evaluate(() => { globalThis.__harkAppInfo = { version: "8.0.0", install: "deb" }; });
+await page.locator("header button[title=Project]").click();
+await page.getByText("What's New…").click();
+await page.locator(".dialog").waitFor();
+let notes = await page.locator(".dialog").textContent();
+check(notes.includes("What's New in Hark") && notes.includes("Hark 8.0.0") && notes.includes("Old news") && !notes.includes("Hark 9.0.0"), "what's new shows releases up to the running one");
+await page.getByRole("button", { name: "OK" }).click();
+await page.evaluate(async () => {
+  localStorage.setItem("lastRunVersion", "0.3.3");
+  globalThis.__harkCheckUpdates = true;
+  await globalThis.__harkUpdater.checkOnLaunch();
+  await new Promise((r) => setTimeout(r, 300));
+  globalThis.__harkCheckUpdates = false;
+});
+await page.locator(".dialog").waitFor();
+notes = await page.locator(".dialog").textContent();
+check(notes.includes("Hark has been updated to 8.0.0") && notes.includes("Eight's change") && !notes.includes("Old news"), "after an update, shows what changed since the last version");
+await shot("10-whats-new");
+await page.getByRole("button", { name: "OK" }).click();
+check(await page.evaluate(() => localStorage.getItem("lastRunVersion")) === "8.0.0", "remembers the version that ran");
 
 check(errors.length === 0, `no errors in the console${errors.length ? ": " + errors.join(" | ") : ""}`);
 await browser.close();

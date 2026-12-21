@@ -56,11 +56,11 @@ Get the latest `Hark.zip` from [the website](https://jonathan-kab.github.io/hark
 
 Hark isn't notarized by Apple yet, so the first time you open it macOS will refuse. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the message about Hark. You only need to do this once.
 
-After that, Hark keeps itself up to date. It checks for a new version once a day, shows you what's new, and with one click downloads it, checks it against the release's checksums and relaunches. You can also choose **Hark → Check for Updates…**, or turn off the automatic check in the same menu.
+After that, Hark keeps itself up to date. It checks for a new version once a day, shows you what's new, and with one click downloads it, checks it against the release's checksums and relaunches. You can also choose **Hark → Check for Updates…**, or turn off the automatic check in the same menu. The first time a new version opens, it lists what changed since the version you had, and **Hark → What's New in Hark** shows the notes for recent releases at any time.
 
 ## Windows and Linux (preview)
 
-[`desktop/`](desktop) is Hark for Windows and Linux. It opens and saves the same `.hark` projects, so you can code on any system. It transcribes recordings on the computer with Whisper (nothing is uploaded), plays them back with the spoken word highlighted, and imports Word, OpenDocument, PDF and text files. It has coding, code groups, code and group pages, the overview, editing, labelling speakers, code all search matches, similar passages, the Word report and CSV export. Download the installer for your system from [the website](https://jonathan-kab.github.io/hark/#download) or the latest release. Once a day it checks for a new version and offers the right installer for your system (**☰ → Check for Updates…**). See [desktop/README.md](desktop/README.md).
+[`desktop/`](desktop) is Hark for Windows and Linux. It opens and saves the same `.hark` projects, so you can code on any system. It transcribes recordings on the computer with Whisper (nothing is uploaded), plays them back with the spoken word highlighted, and imports Word, OpenDocument, PDF and text files. It has coding, code groups, code and group pages, the overview, editing, labelling speakers, code all search matches, similar passages, the Word report and CSV export. Download the installer for your system from [the website](https://jonathan-kab.github.io/hark/#download) or the latest release. Once a day it checks for a new version and offers the right installer for your system (**☰ → Check for Updates…**), and after an update it shows what's changed (**☰ → What's New…**). See [desktop/README.md](desktop/README.md).
 
 ## Build from source
 

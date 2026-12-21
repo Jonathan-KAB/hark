@@ -1,8 +1,10 @@
 // Update checking, without any UI: which release is newer, which installer fits this
-// computer, and release notes as plain text. Mirrors Updater.swift in the Mac app.
+// computer, and release notes as blocks to render. Mirrors Updater.swift in the Mac app.
 
 export const REPO = "Jonathan-KAB/hark";
 export const LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+export const RELEASES_URL = `https://api.github.com/repos/${REPO}/releases?per_page=30`;
+export const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
 
 /** How Hark was installed on this computer (see app_info in src-tauri/src/lib.rs). */
 export type InstallKind = "nsis" | "msi" | "appimage" | "deb" | "rpm" | "other";
@@ -12,6 +14,9 @@ export interface Release {
   html_url: string;
   body?: string | null;
   assets: { name: string; browser_download_url: string }[];
+  published_at?: string | null;
+  draft?: boolean;
+  prerelease?: boolean;
 }
 
 export const versionOf = (r: Release) => r.tag_name.replace(/^v/, "");
@@ -52,15 +57,43 @@ export function howToInstall(kind: InstallKind): string {
   }
 }
 
-/** Release notes without Markdown markup, kept short enough for a dialog. */
-export function plainNotes(body?: string | null): string {
-  if (!body) return "";
-  let text = body.split("\n").map((raw) => {
-    let line = raw.trim();
-    if (line.startsWith("#")) line = line.replace(/^#+/, "").trim();
-    if (line.startsWith("- ") || line.startsWith("* ")) line = "• " + line.slice(2);
-    return line.replaceAll("**", "").replaceAll("`", "");
-  }).join("\n").trim();
-  text = text.replace(/\n{3,}/g, "\n\n");
-  return text.length > 900 ? text.slice(0, 900) + "…" : text;
+/** Published releases newer than `after` (if given) and no newer than `upTo`, newest first. */
+export function releasesBetween(all: Release[], after: string | null, upTo: string): Release[] {
+  return all
+    .filter((r) => !r.draft && !r.prerelease && !isNewer(versionOf(r), upTo) && (after === null || isNewer(versionOf(r), after)))
+    .sort((a, b) => (isNewer(versionOf(a), versionOf(b)) ? -1 : isNewer(versionOf(b), versionOf(a)) ? 1 : 0));
+}
+
+export interface Span { text: string; bold?: boolean; code?: boolean; href?: string }
+export interface NoteBlock { kind: "heading" | "item" | "text"; spans: Span[] }
+
+/** A release's notes as headings, list items and paragraphs, with bold, code and links. */
+export function noteBlocks(body?: string | null): NoteBlock[] {
+  const blocks: { kind: NoteBlock["kind"]; text: string }[] = [];
+  let paragraph = false; // whether the last block is a paragraph that can take more lines
+  for (const raw of (body ?? "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) { paragraph = false; continue; }
+    if (line.startsWith("#")) { blocks.push({ kind: "heading", text: line.replace(/^#+/, "").trim() }); paragraph = false; }
+    else if (line.startsWith("- ") || line.startsWith("* ")) { blocks.push({ kind: "item", text: line.slice(2) }); paragraph = false; }
+    else if (paragraph) blocks[blocks.length - 1].text += " " + line;
+    else { blocks.push({ kind: "text", text: line }); paragraph = true; }
+  }
+  return blocks.map((b) => ({ kind: b.kind, spans: inlineSpans(b.text) }));
+}
+
+/** **bold**, `code` and [links](https://…); anything else is plain text. */
+export function inlineSpans(text: string): Span[] {
+  const spans: Span[] = [];
+  const re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+  let at = 0;
+  for (const m of text.matchAll(re)) {
+    if (m.index > at) spans.push({ text: text.slice(at, m.index) });
+    if (m[1] !== undefined) spans.push({ text: m[1], bold: true });
+    else if (m[2] !== undefined) spans.push({ text: m[2], code: true });
+    else spans.push({ text: m[3], href: m[4] });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) spans.push({ text: text.slice(at) });
+  return spans;
 }

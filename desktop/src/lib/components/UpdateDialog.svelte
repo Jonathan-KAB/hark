@@ -1,7 +1,8 @@
 <script lang="ts">
   import { updater } from "$lib/updater.svelte";
-  import { howToInstall, installerFor, plainNotes, versionOf } from "$lib/updates";
+  import { RELEASES_PAGE, howToInstall, installerFor, noteBlocks, versionOf } from "$lib/updates";
   import * as os from "$lib/platform";
+  import ReleaseNotes from "./ReleaseNotes.svelte";
 
   const s = $derived(updater.shown);
   const close = () => (updater.shown = null);
@@ -10,12 +11,12 @@
 
 {#if s}
   <div class="scrim" role="presentation" onkeydown={(e) => { if (e.key === "Escape") close(); }}>
-    <div class="dialog" role="dialog" aria-label="Software update">
+    <div class="dialog" class:wide={s.kind === "notes"} role="dialog" aria-label={s.kind === "notes" ? "What's new" : "Software update"}>
       {#if s.kind === "available"}
         {@const file = installerFor(s.release, s.install)}
         <h2>Hark {versionOf(s.release)} is available</h2>
-        <p class="secondary">You have {s.current}.</p>
-        {#if plainNotes(s.release.body)}<div class="notes">{plainNotes(s.release.body)}</div>{/if}
+        <p class="secondary">You have {s.current}.{s.notes.length > 1 ? ` Here's what's changed in the ${s.notes.length} releases since.` : ""}</p>
+        {#if s.notes.some((r) => noteBlocks(r.body).length)}<ReleaseNotes releases={s.notes} compact />{/if}
         <p class="secondary small">
           {#if file}{howToInstall(s.install)}{:else}The installer for your system isn't on the release yet. Try again in a few minutes, or get it from the release page.{/if}
         </p>
@@ -25,15 +26,23 @@
           <button onclick={close}>Later</button>
           <button class="primary" use:focus onclick={() => updater.download()}>{file ? "Download" : "Open Release Page"}</button>
         </div>
+      {:else if s.kind === "notes"}
+        <h2>{s.heading}</h2>
+        <ReleaseNotes releases={s.releases} />
+        <div class="buttons">
+          <button onclick={() => os.openURL(RELEASES_PAGE)}>All Releases</button>
+          <span class="spacer"></span>
+          <button class="primary" use:focus onclick={close}>OK</button>
+        </div>
       {:else if s.kind === "current"}
         <h2>Hark is up to date</h2>
         <p class="secondary">You have the latest version, {s.current}.</p>
         <div class="buttons"><span class="spacer"></span><button class="primary" use:focus onclick={close}>OK</button></div>
       {:else}
-        <h2>Couldn't check for updates</h2>
+        <h2>{s.title}</h2>
         <p class="secondary">{s.message}</p>
         <div class="buttons">
-          <button onclick={() => { close(); os.openURL("https://github.com/Jonathan-KAB/hark/releases/latest"); }}>Open Releases</button>
+          <button onclick={() => { close(); os.openURL(RELEASES_PAGE); }}>Open Releases</button>
           <span class="spacer"></span>
           <button class="primary" use:focus onclick={close}>OK</button>
         </div>
@@ -48,7 +57,7 @@
   h2 { font-size: 16px; }
   p { margin: 0; font-size: 13px; }
   .small { font-size: 12px; }
-  .notes { font-size: 13px; white-space: pre-wrap; max-height: 220px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; user-select: text; }
+  .dialog.wide { width: 560px; }
   .buttons { display: flex; gap: 8px; margin-top: 6px; }
   .spacer { flex: 1; }
 </style>
